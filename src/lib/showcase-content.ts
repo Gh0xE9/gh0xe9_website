@@ -288,7 +288,7 @@ const zh: Record<ServiceNo, Omit<ServiceDeck, 'no'>> = {
         kind: 'boot',
         name: '启动',
         kicker: 'GH0XE9 / SERVICE 05',
-        title: '非侵入式脑机接口',
+        title: '脑机接口',
         body: '协议研究、软件仿真与交互流程验证。',
       },
       {
@@ -659,7 +659,7 @@ const en: Record<ServiceNo, Omit<ServiceDeck, 'no'>> = {
         kind: 'boot',
         name: 'Boot',
         kicker: 'GH0XE9 / SERVICE 05',
-        title: 'Non-invasive BCI',
+        title: 'BCI',
         body: 'Protocol research, software simulation and interaction-flow validation.',
       },
       {

@@ -14,7 +14,7 @@ const zh = {
   footerQuiet: '低调说话，高调做事。',
   rssTitle: 'Gh0xE9 文章',
   description:
-    'Gh0xE9（Ghost In The Bytes）是一支研发型科技团队，以人类共同福祉与长远未来为价值坐标，核心方向覆盖网络防御、APT 威胁情报研究、安全防护与非侵入式脑机接口，我们坚持长期主义与负责任创新，不以短期热点为转移，而是把对安全、技术与社会福祉的长远判断，持续沉淀为用户可直接使用的产品与平台，让前沿技术更稳妥、更可持续地服务于人类共同利益。',
+    'Gh0xE9（Ghost In The Bytes）是一支研发型科技团队，以人类共同福祉与长远未来为价值坐标，核心方向覆盖网络防御、APT 威胁情报研究、安全防护与脑机接口，我们坚持长期主义与负责任创新，不以短期热点为转移，而是把对安全、技术与社会福祉的长远判断，持续沉淀为用户可直接使用的产品与平台，让前沿技术更稳妥、更可持续地服务于人类共同利益。',
   motto: '观微知著，消隐于无形。',
   nav: {
     home: { label: '首页', sub: 'Home' },
@@ -31,7 +31,7 @@ const zh = {
     meetTeam: '了解团队',
     servicesKicker: '01 / Services',
     servicesTitle: '业务',
-    servicesNote: 'Gh0xE9（Ghost In The Bytes）是一支研发型科技团队，以人类共同福祉与长远未来为价值坐标，核心方向覆盖网络防御、APT 威胁情报研究、安全防护与非侵入式脑机接口，我们坚持长期主义与负责任创新，不以短期热点为转移，而是把对安全、技术与社会福祉的长远判断，持续沉淀为用户可直接使用的产品与平台，让前沿技术更稳妥、更可持续地服务于人类共同利益。',
+    servicesNote: 'Gh0xE9（Ghost In The Bytes）是一支研发型科技团队，以人类共同福祉与长远未来为价值坐标，核心方向覆盖网络防御、APT 威胁情报研究、安全防护与脑机接口，我们坚持长期主义与负责任创新，不以短期热点为转移，而是把对安全、技术与社会福祉的长远判断，持续沉淀为用户可直接使用的产品与平台，让前沿技术更稳妥、更可持续地服务于人类共同利益。',
     servicesLead:
       '',
     seeServices: '查看业务说明',
@@ -52,7 +52,7 @@ const zh = {
     description:
       '了解 Gh0xE9（Ghost In The Bytes）的核心方向与公开信息。',
     intro:
-      'Gh0xE9，也写作 Ghost In The Bytes，团队定位于研究下一代网络防御、APT 威胁情报、安全防护与非侵入式脑机接口，以实战安全经验为底座，把研究成果做成用户可直接使用的产品与平台。',
+      'Gh0xE9，也写作 Ghost In The Bytes，团队定位于研究下一代网络防御、APT 威胁情报、安全防护与脑机接口，以实战安全经验为底座，把研究成果做成用户可直接使用的产品与平台。',
     identityKicker: 'Identity',
     identityTitle: '观微知著',
     identityLede:
@@ -98,9 +98,9 @@ const zh = {
       },
       {
         "no": "05",
-        "title": "非侵入式脑机接口",
-        "sub": "Non-invasive Brain-Computer Interface",
-        "body": "聚焦非侵入式脑机接口的协议研究、软件仿真与交互流程验证，当前仅在软件层面开展模拟，不涉及人体实验、临床用途或医疗诊断，研究覆盖协议设计、数据流与处理流程、交互应用验证，以及数据安全、隐私保护与合规使用等问题。"
+        "title": "脑机接口",
+        "sub": "Brain-Computer Interface",
+        "body": "聚焦脑机接口的协议研究、软件仿真与交互流程验证，当前仅在软件层面开展模拟，不涉及人体实验、临床用途或医疗诊断，研究覆盖协议设计、数据流与处理流程、交互应用验证，以及数据安全、隐私保护与合规使用等问题。"
       },
       {
         "no": "06",
@@ -150,7 +150,7 @@ const zh = {
         id: 'intellentropy',
         name: 'IntellEntropy',
         kind: 'internal' as const,
-        body: '非侵入式脑机接口协议的研究与软件模拟实现，当前处于软件仿真阶段，聚焦协议设计、数据流与交互流程验证，不涉及人体实验或临床用途'
+        body: '脑机接口协议的研究与软件模拟实现，当前处于软件仿真阶段，聚焦协议设计、数据流与交互流程验证，不涉及人体实验或临床用途'
       },
     ],
   },
@@ -287,8 +287,8 @@ const en = {
       },
       {
         no: '05',
-        title: 'Non-invasive Brain-Computer Interface',
-        sub: 'Non-invasive Brain-Computer Interface',
+        title: 'Brain-Computer Interface',
+        sub: 'Brain-Computer Interface',
         body: 'We focus on protocol research, software simulation, and interaction-flow validation for non‑invasive brain‑computer interfaces. At present the work is simulation at the software layer only, and does not involve human experiments, clinical use, or medical diagnosis. The research covers protocol design, data flow and processing, validation of interactive applications, and questions of data security, privacy protection, and compliant use.',
       },
       {
@@ -473,7 +473,7 @@ const ko = {
       {
         no: '05',
         title: '비침습적 뇌-컴퓨터 인터페이스',
-        sub: 'Non-invasive Brain-Computer Interface',
+        sub: 'Brain-Computer Interface',
         body: '비침습적 뇌-컴퓨터 인터페이스의 프로토콜 연구, 소프트웨어 시뮬레이션, 상호작용 흐름 검증에 초점을 둔다. 현재는 소프트웨어 계층의 모의만 수행하며, 인체 실험, 임상 용도, 의료 진단은 포함하지 않는다. 연구는 프로토콜 설계, 데이터 흐름과 처리 과정, 상호작용 응용 검증, 그리고 데이터 보안, 프라이버시 보호, 준법 사용 등의 문제를 다룬다.',
       },
       {

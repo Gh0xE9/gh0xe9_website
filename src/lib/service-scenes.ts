@@ -73,7 +73,7 @@ const scenes: Record<Locale, Record<ServiceNo, ServiceScene>> = {
       labels: ['PROTOCOL', 'DATAFLOW', 'SOFTWARE ONLY'],
       phases: ['协议研究', '软件仿真', '交互验证', '安全与合规'],
       beats: [
-        '聚焦非侵入式脑机接口的协议研究、软件仿真与交互流程验证',
+        '聚焦脑机接口的协议研究、软件仿真与交互流程验证',
         '当前仅在软件层面开展模拟，不涉及人体实验、临床用途或医疗诊断',
         '研究覆盖协议设计、数据流与处理流程、交互应用验证，以及数据安全、隐私保护与合规使用等问题。',
       ],
@@ -141,7 +141,7 @@ const scenes: Record<Locale, Record<ServiceNo, ServiceScene>> = {
       labels: ['PROTOCOL', 'DATAFLOW', 'SOFTWARE ONLY'],
       phases: ['Protocol', 'Software simulation', 'Interaction validation', 'Security and compliance'],
       beats: [
-        'We focus on protocol research, software simulation, and interaction-flow validation for non-invasive brain-computer interfaces.',
+        'We focus on protocol research, software simulation, and interaction-flow validation for brain-computer interfaces.',
         'At present the work is simulation at the software layer only, and does not involve human experiments, clinical use, or medical diagnosis.',
         'The research covers protocol design, data flow and processing, validation of interactive applications, and questions of data security, privacy protection, and compliant use.',
       ],
