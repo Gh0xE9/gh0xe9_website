@@ -1,6 +1,6 @@
 ---
 title: NextAssets Lite 开源：分布式资产测绘平台的部署与使用指南
-description: Gh0xE9 正式开源 NextAssets Lite。本文介绍它解决什么问题、架构如何组成，并用一次真实的本地部署，从配置、构建、接入节点到建项目、下任务、看结果，完整走一遍。
+description: NextAssets Lite 部署与使用指南：架构、本地部署、变化监控、报告导出，以及中英文界面、英文日志和 AWS 资产源。
 pubDate: 2026-11-29
 updatedDate: 2026-11-30
 tags:
@@ -14,7 +14,9 @@ Gh0xE9 已将 NextAssets 的 Lite 版本以 MIT 协议开源：[github.com/Gh0xE
 
 NextAssets 是一个面向安全从业者的自动化资产发现与管理平台。它把"扫描器分散在各地、结果散落在各个文件里"这件事收拢成一条链路：在 Web 界面里建项目、下发任务，任务通过消息队列分发到任意多台扫描节点，结果回流到平台后自动去重、按项目和任务归档，再用一套查询语法检索。
 
-本文基于仓库 `main` 分支提交 `418feaf`。文中截图全部来自实际部署：部署章节是在一台 Debian 13 + Docker 26.1 + Compose 2.26 的测试机上从克隆开始真实走的一遍；功能章节来自同一版本的多节点测试环境。扫描对象都是测试机上专门启动的本地服务（nginx 容器、Python HTTP 服务等，位于回环地址或 compose 内部网络），没有扫描任何外部目标。截图中的口令、Token 和密钥种子已打码。
+本文按当前项目编写，在此前已经介绍的五项功能（资产详情检查、NATS 按节点隔离、任务暂停与重试、变化监控、报告导出）之外，补充中英文界面、英文日志和 AWS 资产源。项目主页：[github.com/Gh0xE9/NextAssets](https://github.com/Gh0xE9/NextAssets)。
+
+文中截图全部来自实际部署。本文中文版的部署和日常界面截图使用中文界面，在 Debian 13 + Docker 26.1 + Compose 2.26 的测试机上重新走了一遍本地部署；AWS 相关截图来自本机的模拟端点，不涉及真实云账号。扫描对象都是测试机上专门启动的本地服务（nginx 容器、Python HTTP 服务等，位于回环地址或 compose 内部网络），没有扫描任何外部目标。截图中的口令、Token 和密钥种子已打码。
 
 > NextAssets 只能用于已获授权的安全测试、资产测绘与教学。请在目标的书面授权范围内使用。
 
@@ -37,7 +39,7 @@ NextAssets 的做法是"平台 + 分布式探针"：平台负责项目、任务�
 | 存储 | PostgreSQL 16（资产、任务、项目、设置、变化记录），Redis 7（看板缓存、任务日志尾读） |
 | 消息 | NATS 2 JetStream，节点级认证（auth callout） |
 | 扫描节点 | `nextassets_scanner agent`，双引擎：NextAssets 引擎（端口扫描、服务与 Web 指纹、TLS、截图、被动 Web 检查）与嵌入式 fscan SDK |
-| 弹性节点 | 可选，填入腾讯云 AK/SK 后可在界面一键开通或销毁 CVM 扫描节点 |
+| 云 | 可选：填入腾讯云 AK/SK 后可在界面开通或销毁 CVM 扫描节点；也可把 AWS 的 EC2 实例和弹性 IP 只读同步为资产 |
 
 任务的流转过程是：
 
@@ -46,7 +48,7 @@ NextAssets 的做法是"平台 + 分布式探针"：平台负责项目、任务�
 3. 平台校验结果确实来自该任务的执行节点，资产按哈希去重入库并关联任务，漏洞和日志落库。
 4. 节点定期发送心跳，平台据此显示在线状态；节点离线导致任务中断时，平台可以把任务从断点续扫到其他在线节点。
 
-业务配置（默认扫描参数、重试与续扫、通知渠道、扫描节点镜像和接入地址、云凭证、AI 助手）都存放在数据库的 `system_settings` 表里，直接在"系统设置"页面修改；部署相关的口令和密钥写在 `.env` 中。
+业务配置（默认扫描参数、重试与续扫、通知渠道和通知语言、扫描节点镜像和接入地址、腾讯云与 AWS 凭证、AI 助手）都存放在数据库的 `system_settings` 表里，直接在"系统设置"页面修改；部署相关的口令和密钥写在 `.env` 中。
 
 ## Lite 与 SaaS 版
 
@@ -76,7 +78,7 @@ rm -f /tmp/nk.txt
 sed -i "s/^SECRET_KEY=.*/SECRET_KEY=$(openssl rand -hex 32)/" .env
 ```
 
-![配置 .env](/images/articles/nextassets-lite/d01-env.png)
+![配置 .env](/images/articles/nextassets-lite/zh/d01-env.png)
 
 几个关键变量：
 
@@ -100,44 +102,44 @@ docker compose ps
 
 构建产出两个镜像：`nextassets-platform`（前端 + 后端）和 `nextassets-scanner`（扫描节点）。平台由 PostgreSQL、Redis、NATS 和后端四个服务组成，首次启动自动建表和迁移。
 
-![构建镜像](/images/articles/nextassets-lite/d02-build.png)
+![构建镜像](/images/articles/nextassets-lite/zh/d02-build.png)
 
-![启动服务](/images/articles/nextassets-lite/d03-compose-up.png)
+![启动服务](/images/articles/nextassets-lite/zh/d03-compose-up.png)
 
 ### 3. 首次登录并修改密码
 
 `ADMIN_PASSWORD` 留空时，初始密码只在后端首次启动的日志里打印一次：
 
 ```bash
-docker compose logs backend | grep -A2 "管理员账号已初始化"
+docker compose logs backend | grep -A2 "admin account initialized"
 ```
 
-![日志中的初始密码](/images/articles/nextassets-lite/d04-admin-password-log.png)
+![日志中的初始密码](/images/articles/nextassets-lite/zh/d04-admin-password-log.png)
 
 打开 `http://<服务器IP>:18080`，用 `admin` 和初始密码登录。用生成的初始密码登录后，平台会强制弹出"修改管理员密码"，改完才能继续使用。连续登录失败会触发锁定。
 
-![登录](/images/articles/nextassets-lite/d05-login.png)
+![登录](/images/articles/nextassets-lite/zh/d05-login.png)
 
-![强制修改密码](/images/articles/nextassets-lite/d06-force-change-password.png)
+![强制修改密码](/images/articles/nextassets-lite/zh/d06-force-change-password.png)
 
 ### 4. 添加扫描节点并接入
 
 在"分布式节点"页点击"添加节点"，填写名称后点"创建并生成接入命令"。弹窗里会给出节点 ID、节点 Token 和启动命令。**Token 只显示这一次**，平台只保存它的哈希，遗失后可在节点操作中"重置 Token"。
 
-![添加节点](/images/articles/nextassets-lite/d07-node-create.png)
+![添加节点](/images/articles/nextassets-lite/zh/d07-node-create.png)
 
-![接入信息](/images/articles/nextassets-lite/d08-node-connect-info.png)
+![接入信息](/images/articles/nextassets-lite/zh/d08-node-connect-info.png)
 
-本机节点直接走 compose 内部网络：把节点 ID 和 Token 写进 `.env` 的 `SCANNER_NODE_ID`、`SCANNER_NODE_TOKEN`，然后启动 `scanner` 服务。日志出现已连接 NATS、已订阅 `scan.tasks.<ID>` 即接入成功，节点列表随即显示在线。
+本机节点直接走 compose 内部网络：把节点 ID 和 Token 写进 `.env` 的 `SCANNER_NODE_ID`、`SCANNER_NODE_TOKEN`，然后启动 `scanner` 服务。日志出现 `connected to NATS` 和 `subscribed to task subject: scan.tasks.<ID>` 即接入成功，节点列表随即显示在线。
 
 ```bash
 docker compose --profile agent up -d scanner
 docker compose logs scanner | tail
 ```
 
-![启动本机节点](/images/articles/nextassets-lite/d09-scanner-up.png)
+![启动本机节点](/images/articles/nextassets-lite/zh/d09-scanner-up.png)
 
-![节点在线](/images/articles/nextassets-lite/d10-node-online.png)
+![节点在线](/images/articles/nextassets-lite/zh/d10-node-online.png)
 
 远程节点需要在"系统设置 → 扫描节点"里填写节点接入地址（如 `nats://<平台公网IP>:14222`），把 `.env` 的 `NATS_BIND` 改成 `0.0.0.0` 后执行 `docker compose up -d nats`，并用防火墙只放行扫描机 IP，然后在扫描机上执行弹窗里的 Docker 或二进制启动命令。
 
@@ -149,27 +151,27 @@ GeoIP 数据库（GeoLite2-City / GeoLite2-ASN）受 MaxMind EULA 限制不随�
 
 **第一步：目标。** 每行一个，可以混合粘贴 IP、网段、域名和 URL，向导会实时统计各类目标数量，无法识别的输入会单独计数并在提交时忽略。
 
-![新建扫描：目标](/images/articles/nextassets-lite/d11-task-targets.png)
+![新建扫描：目标](/images/articles/nextassets-lite/zh/d11-task-targets.png)
 
 **第二步：参数。** 选择引擎（NextAssets 或 fscan），设置端口预设、并发、超时和标签。向导会带上"系统设置"里的默认参数。NextAssets 引擎还可以开关网站截图、目录探测和同源爬虫。
 
-![新建扫描：参数](/images/articles/nextassets-lite/d12-task-params.png)
+![新建扫描：参数](/images/articles/nextassets-lite/zh/d12-task-params.png)
 
 **第三步：确认。** 填写任务名称，选择节点（默认自动分配）和所属项目，核对后下发。
 
-![新建扫描：确认](/images/articles/nextassets-lite/d13-task-confirm.png)
+![新建扫描：确认](/images/articles/nextassets-lite/zh/d13-task-confirm.png)
 
 演示中扫描的是 compose 网络里临时启动的一个 nginx 容器。任务完成后，任务详情里能看到引擎、参数、执行节点、进度、发现的资产、漏洞和完整日志。
 
-![任务详情](/images/articles/nextassets-lite/d14-task-detail.png)
+![任务详情](/images/articles/nextassets-lite/zh/d14-task-detail.png)
 
 ## 日常使用
 
 ### 首页与语法检索
 
-首页顶部是项目、任务、资产和在线扫描器的计数，中间是资产搜索框，下方是项目资产分布、任务资产排行、实时动态和每日新增趋势，右侧是 AI 助手（需要在系统设置中配置 OpenAI 兼容接口）。
+Web 界面提供简体中文和 English，默认跟随浏览器语言，也可在页眉或登录页切换。首页顶部是项目、任务、资产和在线扫描器的计数，中间是资产搜索框，下方是项目资产分布、任务资产排行、实时动态和每日新增趋势，右侧是 AI 助手（需要在系统设置中配置 OpenAI 兼容接口）。
 
-![首页](/images/articles/nextassets-lite/u01-dashboard.png)
+![首页](/images/articles/nextassets-lite/zh/u01-dashboard.png)
 
 搜索框支持一套类 FOFA 的 DSL，常用字段如下：
 
@@ -198,11 +200,15 @@ GeoIP 数据库（GeoLite2-City / GeoLite2-ASN）受 MaxMind EULA 限制不随�
 
 ![任务中心](/images/articles/nextassets-lite/u04-scan-tasks.png)
 
-![资产中心](/images/articles/nextassets-lite/u05-assets.png)
+![资产中心](/images/articles/nextassets-lite/zh/u05-assets.png)
 
 "分布式节点"页显示每个节点的在线状态、主机、版本、活跃任务数和最后心跳。
 
-![分布式节点](/images/articles/nextassets-lite/u08-nodes.png)
+![分布式节点](/images/articles/nextassets-lite/zh/u08-nodes.png)
+
+资产详情页汇总端口、证书、指纹，以及下文的被动 Web 检查结果。
+
+![资产详情](/images/articles/nextassets-lite/zh/u09-asset-detail.png)
 
 ## 新版本的主要功能
 
@@ -247,21 +253,21 @@ NextAssets 引擎在扫描 Web 服务时会做几项被动检查，结果显示�
 
 ![定时复扫配置](/images/articles/nextassets-lite/f4-monitor-config.png)
 
-![项目变更记录](/images/articles/nextassets-lite/f4-project-changes.png)
+![项目变更记录](/images/articles/nextassets-lite/zh/f4-project-changes.png)
 
 所有项目的变化汇总在"资产中心 → 资产变更"，单个资产的变化也会显示在资产详情里。
 
 ![资产变更](/images/articles/nextassets-lite/f4-global-changes.png)
 
-变化可以推送到钉钉、飞书、企业微信机器人或通用 Webhook。钉钉和飞书支持加签，通用 Webhook 会带上 HMAC-SHA256 签名头，方便接收端校验；Webhook 地址和密钥按密钥类字段加密存储，页面只显示末尾几位。每个渠道都有"测试"按钮，用已保存的配置发送一条测试消息。
+变化可以推送到钉钉、飞书、企业微信机器人或通用 Webhook。钉钉和飞书支持加签，通用 Webhook 会带上 HMAC-SHA256 签名头，方便接收端校验。推送所用语言在「系统设置 → 通知」里选择（`notify.lang`，中文或英文）。Webhook 地址和密钥按密钥类字段加密存储，页面只显示末尾几位。每个渠道都有"测试"按钮，用已保存的配置发送一条测试消息。
 
-![通知设置](/images/articles/nextassets-lite/f4-settings-notify.png)
+![通知设置](/images/articles/nextassets-lite/zh/f4-settings-notify.png)
 
 ![测试通知](/images/articles/nextassets-lite/f4-notify-test.png)
 
 ### 报告导出
 
-项目详情页和任务详情页的"导出报告"可以导出 Excel（xlsx）或 PDF。Excel 报告包含概览、资产清单、漏洞清单、资产变化记录和扫描任务五个工作表，单元格按文本写入；PDF 报告内置中文字体。报告不包含漏洞的原始请求与响应内容。
+项目详情页和任务详情页的"导出报告"可以导出 Excel（xlsx）或 PDF。Excel 报告包含概览、资产清单、漏洞清单、资产变化记录和扫描任务五个工作表，单元格按文本写入；PDF 报告内置中文字体。报告中的栏目名称跟随界面语言。报告不包含漏洞的原始请求与响应内容。
 
 ![导出报告](/images/articles/nextassets-lite/f5-export-menu.png)
 
@@ -276,6 +282,48 @@ NextAssets 引擎在扫描 Web 服务时会做几项被动检查，结果显示�
 - 节点 Token 只保存哈希、只显示一次；NATS 必须认证，默认只监听本机，并按节点隔离权限。
 - 数据库、Redis 和 NATS 的口令都必须在 `.env` 中显式设置，不再使用默认口令。
 
+### 中英文界面
+
+前端完整提供简体中文和 English。首次访问时按浏览器语言（`navigator.languages`）选择，之后会记住，也可在页眉或登录页的地球图标菜单里切换。Ant Design 组件和日期格式随界面语言变化。接口请求会带上 `X-Lang` 头，导出的报告也使用当前界面语言。
+
+![切换界面语言](/images/articles/nextassets-lite/zh/f6-language.png)
+
+### 日志使用英文
+
+平台、扫描器和启动日志统一为英文，排障时用同一组关键词即可，与界面语言无关。例如初始管理员密码打印在 `admin account initialized` 附近；节点接入成功后会打印 `connected to NATS` 和 `subscribed to task subject: scan.tasks.<ID>`。第三方嵌入的 fscan 引擎仍可能输出部分中文。
+
+### AWS 资产源（EC2 / 弹性 IP）
+
+除了用腾讯云开通 CVM 扫描节点，平台还可以把 AWS 账号中的 EC2 实例和弹性 IP 导入资产中心。实现使用官方 AWS SDK for Go v2，只调用只读接口 `ec2:DescribeInstances`、`ec2:DescribeAddresses`、`ec2:DescribeRegions`。
+
+在「系统设置 → AWS」填写 Access Key ID、Secret Access Key 和同步区域（逗号分隔，例如 `us-east-1,ap-northeast-1`）。两个密钥只写不读，设置 `SECRET_KEY` 后以 AES-GCM 加密入库。平台只使用这里保存的密钥，不读取宿主机的环境变量或 `~/.aws`。点「测试连接」，可选一个项目，再点「立即同步」。运行中的实例和已绑定的弹性 IP 记为在线，已停止的实例和未绑定的弹性 IP 记为离线。之后扫描到同一地址会合并到同一条资产，并打上 `aws`、`ec2` 或 `eip` 以及区域标签。导入本身不发起扫描，只扫描你拥有或已获授权的地址。
+
+建议单独创建 IAM 用户，只授予下面这条最小权限策略。这几个 Describe 操作不支持资源级权限，`Resource` 只能写 `*`：
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "NextAssetsReadOnlyEC2",
+      "Effect": "Allow",
+      "Action": [
+        "ec2:DescribeInstances",
+        "ec2:DescribeAddresses",
+        "ec2:DescribeRegions"
+      ],
+      "Resource": "*"
+    }
+  ]
+}
+```
+
+![AWS 设置](/images/articles/nextassets-lite/zh/f6-aws-settings.png)
+
+![从 AWS 同步的资产](/images/articles/nextassets-lite/zh/f6-aws-assets.png)
+
+AWS 相关截图来自本机的模拟端点，不是真实的 AWS 账号。
+
 ## 常见问题
 
 ```bash
@@ -284,7 +332,7 @@ docker compose logs --tail 50 backend     # 平台日志
 docker compose logs --tail 50 scanner     # 节点日志
 ```
 
-![常见问题排查](/images/articles/nextassets-lite/d15-troubleshooting.png)
+![常见问题排查](/images/articles/nextassets-lite/zh/d15-troubleshooting.png)
 
 **`backend` 反复重启，日志里是 Redis 或 NATS 连接超时？**
 通常是宿主机防火墙拦截了 Docker 网桥之间的转发。检查 `iptables -S FORWARD` 的默认策略，放行 Docker 网桥（`br-*`）的转发后重启即可。
@@ -303,6 +351,6 @@ fscan 引擎对部分目标的服务识别耗时较长，节点为每个目标�
 
 ## 结语
 
-NextAssets Lite 把平台、分布式节点、项目化管理、结果去重、变化监控和报告导出做成了一条完整的链路，用来搭建自己的小型测绘平台或 SRC 资产监控已经足够。部署时仍请把它当作高价值资产对待：只在内网或 VPN 内访问，或在前面加一层带认证和 TLS 的反向代理。
+NextAssets Lite 把平台、分布式节点、项目化管理、结果去重、变化监控、报告导出和可选的 AWS 资产源做成了一条完整的链路，界面可在中英文之间切换，用来搭建自己的小型测绘平台或 SRC 资产监控已经足够。部署时仍请把它当作高价值资产对待：只在内网或 VPN 内访问，或在前面加一层带认证和 TLS 的反向代理。
 
 项目地址：[github.com/Gh0xE9/NextAssets](https://github.com/Gh0xE9/NextAssets)。欢迎提交 Issue 和 PR。

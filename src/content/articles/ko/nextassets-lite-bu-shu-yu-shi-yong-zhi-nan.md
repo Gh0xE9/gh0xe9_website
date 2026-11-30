@@ -1,6 +1,6 @@
 ---
 title: "NextAssets Lite 오픈소스 공개: 분산형 자산 매핑 플랫폼 배포 및 사용 가이드"
-description: Gh0xE9가 NextAssets Lite를 오픈소스로 공개했습니다. 어떤 문제를 해결하는지, 어떤 구조로 이루어져 있는지 소개하고, 실제 로컬 배포를 통해 설정, 이미지 빌드, 노드 연결부터 프로젝트 생성, 작업 실행, 결과 확인까지 전 과정을 살펴봅니다.
+description: NextAssets Lite 배포 및 사용 가이드. 아키텍처, 로컬 배포, 변경 모니터링, 보고서 내보내기, 영어/중국어 UI, 영어 로그, AWS 자산 소스를 다룹니다.
 pubDate: 2026-11-29
 updatedDate: 2026-11-30
 tags:
@@ -14,7 +14,9 @@ Gh0xE9가 NextAssets의 Lite 버전을 MIT 라이선스로 공개했습니다. �
 
 NextAssets는 보안 실무자를 위한 자동화 자산 발견 및 관리 플랫폼입니다. "스캐너는 여러 곳에 흩어져 있고 결과는 여러 파일에 흩어져 있는" 상황을 하나의 흐름으로 묶습니다. 웹 UI에서 프로젝트를 만들고 작업을 배포하면, 작업은 메시지 큐를 통해 여러 스캔 노드로 전달되고, 결과는 플랫폼으로 돌아와 자동으로 중복 제거되어 프로젝트와 작업별로 정리되며 쿼리 문법으로 검색할 수 있습니다.
 
-이 글은 저장소 `main` 브랜치의 커밋 `418feaf`를 기준으로 합니다. 모든 스크린샷은 실제 배포에서 찍었습니다. 배포 절은 Debian 13 + Docker 26.1 + Compose 2.26 테스트 머신에서 `git clone`부터 실제로 진행한 과정이고, 기능 절은 같은 버전의 다중 노드 테스트 환경에서 찍었습니다. 스캔 대상은 모두 테스트 머신에 따로 띄운 로컬 서비스(nginx 컨테이너, Python HTTP 서비스 등, 루프백 주소 또는 compose 내부 네트워크)이며 외부 대상은 스캔하지 않았습니다. 스크린샷 속 비밀번호, 토큰, 키 시드는 가려져 있습니다.
+이 글은 현재 제품을 기준으로 합니다. 이전 가이드에서 다룬 기능(자산 상세 점검, 노드별 NATS 격리, 일시 정지와 재시도, 변경 모니터링, 보고서 내보내기)에 더해, 영어/중국어 인터페이스, 영어 로그, AWS 자산 소스도 다룹니다. 프로젝트 홈은 [github.com/Gh0xE9/NextAssets](https://github.com/Gh0xE9/NextAssets)입니다.
+
+모든 스크린샷은 실제 배포에서 찍었습니다. 이 한국어 글의 배포 및 일상 사용 스크린샷은 영어 UI이며, Debian 13 + Docker 26.1 + Compose 2.26 테스트 머신에서 로컬 배포를 다시 진행해 찍었습니다. AWS 관련 스크린샷은 실제 클라우드 계정이 아니라 로컬호스트의 모의 엔드포인트를 사용했습니다. 스캔 대상은 모두 테스트 머신에 따로 띄운 로컬 서비스(nginx 컨테이너, Python HTTP 서비스 등, 루프백 주소 또는 compose 내부 네트워크)이며 외부 대상은 스캔하지 않았습니다. 스크린샷 속 비밀번호, 토큰, 키 시드는 가려져 있습니다.
 
 > NextAssets는 승인된 보안 테스트, 자산 매핑, 교육 목적으로만 사용해야 합니다. 대상의 서면 승인 범위 안에서 사용하십시오.
 
@@ -37,7 +39,7 @@ NextAssets는 "플랫폼 + 분산 프로브" 방식을 씁니다. 플랫폼은 �
 | 저장소 | PostgreSQL 16(자산, 작업, 프로젝트, 설정, 변경 기록), Redis 7(대시보드 캐시, 작업 로그 tail) |
 | 메시징 | NATS 2 JetStream, 노드별 인증(auth callout) |
 | 스캔 노드 | `nextassets_scanner agent`. 두 엔진: NextAssets 엔진(포트 스캔, 서비스 및 웹 핑거프린트, TLS, 스크린샷, 수동 웹 점검)과 내장 fscan SDK |
-| 탄력 노드 | 선택 사항. Tencent Cloud AK/SK를 설정하면 UI에서 CVM 스캔 노드를 생성하거나 삭제 |
+| 클라우드 | 선택 사항. Tencent Cloud AK/SK로 UI에서 CVM 스캔 노드를 생성하거나 삭제할 수 있고, AWS의 EC2 인스턴스와 탄력적 IP를 읽기 전용으로 자산에 동기화할 수도 있습니다 |
 
 작업은 다음과 같이 흐릅니다.
 
@@ -46,7 +48,7 @@ NextAssets는 "플랫폼 + 분산 프로브" 방식을 씁니다. 플랫폼은 �
 3. 플랫폼은 결과가 실제로 해당 작업의 실행 노드에서 왔는지 확인하고, 자산을 해시로 중복 제거해 작업과 연결해 저장하며, 취약점과 로그도 저장합니다.
 4. 노드는 주기적으로 하트비트를 보내고 플랫폼은 이를 바탕으로 온라인 상태를 표시합니다. 노드가 오프라인이 되어 작업이 중단되면 플랫폼은 체크포인트부터 다른 온라인 노드에서 작업을 이어 갈 수 있습니다.
 
-업무 설정(기본 스캔 매개변수, 재시도와 재개, 알림 채널, 스캐너 이미지와 연결 주소, 클라우드 자격 증명, AI 어시스턴트)은 데이터베이스 `system_settings` 테이블에 저장되며 "시스템 설정" 페이지에서 수정합니다. 배포 관련 비밀번호와 키는 `.env`에 둡니다.
+업무 설정(기본 스캔 매개변수, 재시도와 재개, 알림 채널과 알림 언어, 스캐너 이미지와 연결 주소, Tencent Cloud 및 AWS 자격 증명, AI 어시스턴트)은 데이터베이스 `system_settings` 테이블에 저장되며 "시스템 설정" 페이지에서 수정합니다. 배포 관련 비밀번호와 키는 `.env`에 둡니다.
 
 ## Lite와 SaaS 버전
 
@@ -76,7 +78,7 @@ rm -f /tmp/nk.txt
 sed -i "s/^SECRET_KEY=.*/SECRET_KEY=$(openssl rand -hex 32)/" .env
 ```
 
-![.env 설정](/images/articles/nextassets-lite/d01-env.png)
+![.env 설정](/images/articles/nextassets-lite/en/d01-env.png)
 
 주요 변수:
 
@@ -100,44 +102,44 @@ docker compose ps
 
 빌드하면 `nextassets-platform`(프런트엔드 + 백엔드)과 `nextassets-scanner`(스캔 노드) 두 이미지가 생깁니다. 플랫폼은 PostgreSQL, Redis, NATS, 백엔드 네 서비스로 구성되며 최초 시작 시 테이블과 마이그레이션이 자동으로 생성됩니다.
 
-![이미지 빌드](/images/articles/nextassets-lite/d02-build.png)
+![이미지 빌드](/images/articles/nextassets-lite/en/d02-build.png)
 
-![서비스 시작](/images/articles/nextassets-lite/d03-compose-up.png)
+![서비스 시작](/images/articles/nextassets-lite/en/d03-compose-up.png)
 
 ### 3. 첫 로그인과 비밀번호 변경
 
 `ADMIN_PASSWORD`를 비워 두면 초기 비밀번호는 백엔드 최초 시작 로그에 한 번만 출력됩니다.
 
 ```bash
-docker compose logs backend | grep -A2 "管理员账号已初始化"
+docker compose logs backend | grep -A2 "admin account initialized"
 ```
 
-![로그 속 초기 비밀번호](/images/articles/nextassets-lite/d04-admin-password-log.png)
+![로그 속 초기 비밀번호](/images/articles/nextassets-lite/en/d04-admin-password-log.png)
 
 `http://<서버 IP>:18080`을 열고 `admin`과 초기 비밀번호로 로그인합니다. 생성된 초기 비밀번호로 로그인하면 "관리자 비밀번호 변경" 창이 강제로 표시되고, 변경해야 계속 사용할 수 있습니다. 로그인에 연속으로 실패하면 잠금이 걸립니다.
 
-![로그인](/images/articles/nextassets-lite/d05-login.png)
+![로그인](/images/articles/nextassets-lite/en/d05-login.png)
 
-![비밀번호 강제 변경](/images/articles/nextassets-lite/d06-force-change-password.png)
+![비밀번호 강제 변경](/images/articles/nextassets-lite/en/d06-force-change-password.png)
 
 ### 4. 스캔 노드 추가 및 연결
 
 "분산 노드" 페이지에서 "노드 추가"를 누르고 이름을 입력한 뒤 "생성 및 연결 명령 생성"을 누릅니다. 창에 노드 ID, 노드 토큰, 시작 명령이 표시됩니다. **토큰은 이번 한 번만 표시**되며 플랫폼은 해시만 저장합니다. 분실하면 노드 작업에서 토큰을 재설정할 수 있습니다.
 
-![노드 추가](/images/articles/nextassets-lite/d07-node-create.png)
+![노드 추가](/images/articles/nextassets-lite/en/d07-node-create.png)
 
-![연결 정보](/images/articles/nextassets-lite/d08-node-connect-info.png)
+![연결 정보](/images/articles/nextassets-lite/en/d08-node-connect-info.png)
 
-로컬 노드는 compose 내부 네트워크로 연결됩니다. 노드 ID와 토큰을 `.env`의 `SCANNER_NODE_ID`, `SCANNER_NODE_TOKEN`에 넣고 `scanner` 서비스를 시작합니다. 로그에 NATS 연결과 `scan.tasks.<ID>` 구독이 나타나면 연결된 것이며, 노드 목록에 바로 온라인으로 표시됩니다.
+로컬 노드는 compose 내부 네트워크로 연결됩니다. 노드 ID와 토큰을 `.env`의 `SCANNER_NODE_ID`, `SCANNER_NODE_TOKEN`에 넣고 `scanner` 서비스를 시작합니다. 로그에 `connected to NATS`와 `subscribed to task subject: scan.tasks.<ID>`가 나타나면 연결된 것이며, 노드 목록에 바로 온라인으로 표시됩니다.
 
 ```bash
 docker compose --profile agent up -d scanner
 docker compose logs scanner | tail
 ```
 
-![로컬 노드 시작](/images/articles/nextassets-lite/d09-scanner-up.png)
+![로컬 노드 시작](/images/articles/nextassets-lite/en/d09-scanner-up.png)
 
-![노드 온라인](/images/articles/nextassets-lite/d10-node-online.png)
+![노드 온라인](/images/articles/nextassets-lite/en/d10-node-online.png)
 
 원격 노드는 "시스템 설정 → 스캔 노드"에서 노드 연결 주소(예: `nats://<플랫폼 공인 IP>:14222`)를 입력하고, `.env`의 `NATS_BIND`를 `0.0.0.0`으로 바꾼 뒤 `docker compose up -d nats`를 실행하고, 방화벽에서 스캔 머신 IP만 허용한 다음, 스캔 머신에서 창에 표시된 Docker 또는 바이너리 시작 명령을 실행합니다.
 
@@ -149,27 +151,27 @@ GeoIP 데이터베이스(GeoLite2-City / GeoLite2-ASN)는 MaxMind EULA 때문에
 
 **1단계: 대상.** 한 줄에 하나씩, IP, 대역, 도메인, URL을 섞어 붙여 넣을 수 있습니다. 마법사가 대상 종류별 수를 실시간으로 세며, 인식할 수 없는 줄은 따로 세고 제출할 때 제외합니다.
 
-![새 스캔: 대상](/images/articles/nextassets-lite/d11-task-targets.png)
+![새 스캔: 대상](/images/articles/nextassets-lite/en/d11-task-targets.png)
 
 **2단계: 매개변수.** 엔진(NextAssets 또는 fscan)을 고르고 포트 프리셋, 동시성, 타임아웃, 태그를 설정합니다. 마법사는 "시스템 설정"의 기본값으로 시작합니다. NextAssets 엔진은 웹 스크린샷, 디렉터리 탐색, 동일 출처 크롤러도 켤 수 있습니다.
 
-![새 스캔: 매개변수](/images/articles/nextassets-lite/d12-task-params.png)
+![새 스캔: 매개변수](/images/articles/nextassets-lite/en/d12-task-params.png)
 
 **3단계: 확인.** 작업 이름을 입력하고 노드(기본값은 자동 배정)와 프로젝트를 고른 뒤 확인하고 배포합니다.
 
-![새 스캔: 확인](/images/articles/nextassets-lite/d13-task-confirm.png)
+![새 스캔: 확인](/images/articles/nextassets-lite/en/d13-task-confirm.png)
 
 데모에서는 compose 네트워크에 임시로 띄운 nginx 컨테이너를 스캔했습니다. 작업이 끝나면 작업 상세에서 엔진, 매개변수, 실행 노드, 진행률, 발견한 자산, 취약점, 전체 로그를 볼 수 있습니다.
 
-![작업 상세](/images/articles/nextassets-lite/d14-task-detail.png)
+![작업 상세](/images/articles/nextassets-lite/en/d14-task-detail.png)
 
 ## 일상적인 사용
 
 ### 대시보드와 쿼리 문법
 
-대시보드 상단에는 프로젝트, 작업, 자산, 온라인 스캐너 수가, 가운데에는 자산 검색창이, 아래에는 프로젝트별 자산 분포, 작업별 자산 순위, 실시간 활동, 일별 추이가 있고, 오른쪽에는 AI 어시스턴트가 있습니다(시스템 설정에서 OpenAI 호환 엔드포인트를 먼저 설정해야 합니다).
+웹 UI는 영어와 중국어 간체를 제공합니다. 언어는 기본적으로 브라우저를 따르며 헤더나 로그인 페이지에서 바꿀 수 있습니다. 대시보드 상단에는 프로젝트, 작업, 자산, 온라인 스캐너 수가, 가운데에는 자산 검색창이, 아래에는 프로젝트별 자산 분포, 작업별 자산 순위, 실시간 활동, 일별 추이가 있고, 오른쪽에는 AI 어시스턴트가 있습니다(시스템 설정에서 OpenAI 호환 엔드포인트를 먼저 설정해야 합니다).
 
-![대시보드](/images/articles/nextassets-lite/u01-dashboard.png)
+![대시보드](/images/articles/nextassets-lite/en/u01-dashboard.png)
 
 검색창은 FOFA와 비슷한 DSL을 지원합니다. 자주 쓰는 필드는 다음과 같습니다.
 
@@ -198,11 +200,15 @@ GeoIP 데이터베이스(GeoLite2-City / GeoLite2-ASN)는 MaxMind EULA 때문에
 
 ![작업 센터](/images/articles/nextassets-lite/u04-scan-tasks.png)
 
-![자산 센터](/images/articles/nextassets-lite/u05-assets.png)
+![자산 센터](/images/articles/nextassets-lite/en/u05-assets.png)
 
 "분산 노드" 페이지는 노드별 상태, 호스트, 버전, 활성 작업 수, 마지막 하트비트를 보여 줍니다.
 
-![분산 노드](/images/articles/nextassets-lite/u08-nodes.png)
+![분산 노드](/images/articles/nextassets-lite/en/u08-nodes.png)
+
+자산 상세 페이지는 포트, 인증서, 핑거프린트와 아래에서 다루는 수동 웹 점검 결과를 모읍니다.
+
+![자산 상세](/images/articles/nextassets-lite/en/u09-asset-detail.png)
 
 ## 이번 버전의 주요 기능
 
@@ -247,21 +253,21 @@ NextAssets 엔진은 웹 서비스를 스캔할 때 몇 가지 수동 점검을 
 
 ![정기 재스캔 설정](/images/articles/nextassets-lite/f4-monitor-config.png)
 
-![프로젝트 변경 기록](/images/articles/nextassets-lite/f4-project-changes.png)
+![프로젝트 변경 기록](/images/articles/nextassets-lite/en/f4-project-changes.png)
 
 모든 프로젝트의 변경은 "자산 센터 → 자산 변경"에 모이고, 개별 자산의 변경은 자산 상세에도 표시됩니다.
 
 ![자산 변경](/images/articles/nextassets-lite/f4-global-changes.png)
 
-변경 사항은 DingTalk, Feishu, WeCom 봇이나 일반 Webhook으로 보낼 수 있습니다. DingTalk과 Feishu 서명을 지원하며, 일반 Webhook에는 수신 측이 검증할 수 있도록 HMAC-SHA256 서명 헤더가 붙습니다. Webhook 주소와 비밀 값은 다른 비밀과 마찬가지로 암호화되어 저장되며 페이지에는 끝 몇 글자만 표시됩니다. 채널마다 "테스트" 버튼이 있어 저장된 설정으로 테스트 메시지를 보낼 수 있습니다.
+변경 사항은 DingTalk, Feishu, WeCom 봇이나 일반 Webhook으로 보낼 수 있습니다. DingTalk과 Feishu 서명을 지원하며, 일반 Webhook에는 수신 측이 검증할 수 있도록 HMAC-SHA256 서명 헤더가 붙습니다. 알림 언어는 시스템 설정 → 알림에서 고릅니다(`notify.lang`, 중국어 또는 영어). Webhook 주소와 비밀 값은 다른 비밀과 마찬가지로 암호화되어 저장되며 페이지에는 끝 몇 글자만 표시됩니다. 채널마다 "테스트" 버튼이 있어 저장된 설정으로 테스트 메시지를 보낼 수 있습니다.
 
-![알림 설정](/images/articles/nextassets-lite/f4-settings-notify.png)
+![알림 설정](/images/articles/nextassets-lite/en/f4-settings-notify.png)
 
 ![테스트 알림](/images/articles/nextassets-lite/f4-notify-test.png)
 
 ### 보고서 내보내기
 
-프로젝트 상세와 작업 상세의 "보고서 내보내기"로 Excel(xlsx) 또는 PDF를 만들 수 있습니다. Excel 보고서에는 개요, 자산 목록, 취약점 목록, 자산 변경 기록, 스캔 작업의 다섯 시트가 있고 셀은 텍스트로 기록됩니다. PDF 보고서에는 CJK 글꼴이 포함됩니다. 보고서에는 취약점의 원본 요청과 응답이 포함되지 않습니다.
+프로젝트 상세와 작업 상세의 "보고서 내보내기"로 Excel(xlsx) 또는 PDF를 만들 수 있습니다. Excel 보고서에는 개요, 자산 목록, 취약점 목록, 자산 변경 기록, 스캔 작업의 다섯 시트가 있고 셀은 텍스트로 기록됩니다. PDF 보고서에는 CJK 글꼴이 포함됩니다. 보고서의 항목 이름은 UI 언어를 따릅니다. 보고서에는 취약점의 원본 요청과 응답이 포함되지 않습니다.
 
 ![보고서 내보내기](/images/articles/nextassets-lite/f5-export-menu.png)
 
@@ -276,6 +282,48 @@ NextAssets 엔진은 웹 서비스를 스캔할 때 몇 가지 수동 점검을 
 - 노드 토큰은 해시로만 저장되고 한 번만 표시됩니다. NATS는 인증이 필수이며 기본적으로 로컬에서만 수신하고 노드별로 권한을 격리합니다.
 - 데이터베이스, Redis, NATS 비밀번호는 `.env`에 명시적으로 설정해야 하며 기본 비밀번호는 없습니다.
 
+### 영어와 중국어 UI
+
+프런트엔드 전체가 영어와 중국어 간체로 제공됩니다. 처음 방문하면 브라우저 언어(`navigator.languages`)를 따르고, 이후에는 선택이 기억됩니다. 헤더나 로그인 페이지의 지구본 메뉴에서 바꿀 수 있으며, Ant Design과 날짜 형식도 같은 설정을 따릅니다. API 요청에는 `X-Lang` 헤더가 붙고, 내보낸 보고서도 선택한 언어를 사용합니다.
+
+![UI 언어 전환](/images/articles/nextassets-lite/en/f6-language.png)
+
+### 영어 로그
+
+플랫폼, 스캐너, 시작 로그는 모두 영어이므로 UI 언어와 관계없이 같은 grep과 점검 절차를 쓸 수 있습니다. 초기 관리자 비밀번호는 `admin account initialized` 옆에 출력되고, 연결된 노드는 `connected to NATS`와 `subscribed to task subject: scan.tasks.<ID>`를 기록합니다. 서드파티로 포함된 fscan 엔진은 일부 메시지를 중국어로 출력할 수 있습니다.
+
+### AWS 자산 소스(EC2 / 탄력적 IP)
+
+Tencent Cloud CVM 스캔 노드를 여는 것 외에, AWS 계정의 EC2 인스턴스와 탄력적 IP를 자산 센터로 가져올 수 있습니다. 공식 AWS SDK for Go v2를 사용하며 읽기 전용 API `ec2:DescribeInstances`, `ec2:DescribeAddresses`, `ec2:DescribeRegions`만 호출합니다.
+
+시스템 설정 → AWS에서 Access Key ID, Secret Access Key, 동기화할 리전(쉼표로 구분, 예: `us-east-1,ap-northeast-1`)을 입력합니다. 두 키는 쓰기 전용이며 `SECRET_KEY`를 설정하면 AES-GCM으로 암호화되어 저장됩니다. 여기에 저장한 키만 사용하고, 플랫폼 호스트의 환경 변수나 `~/.aws`는 읽지 않습니다. Test connection을 누르고, 필요하면 프로젝트를 고른 뒤 Sync now를 누릅니다. 실행 중인 인스턴스와 연결된 탄력적 IP는 온라인, 중지된 인스턴스와 연결되지 않은 탄력적 IP는 오프라인으로 표시됩니다. 이후 스캔에서 같은 주소가 나오면 하나의 자산으로 합쳐지고 `aws`, `ec2` 또는 `eip`, 리전 태그가 붙습니다. 가져오기 자체는 스캔을 하지 않습니다. 소유하거나 테스트 권한을 받은 주소만 스캔하십시오.
+
+전용 IAM 사용자를 만들고 아래 최소 권한 정책만 부여하십시오. 이 Describe 작업들은 리소스 수준 권한을 지원하지 않으므로 `Resource`는 `*`여야 합니다.
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "NextAssetsReadOnlyEC2",
+      "Effect": "Allow",
+      "Action": [
+        "ec2:DescribeInstances",
+        "ec2:DescribeAddresses",
+        "ec2:DescribeRegions"
+      ],
+      "Resource": "*"
+    }
+  ]
+}
+```
+
+![AWS 설정](/images/articles/nextassets-lite/en/f6-aws-settings.png)
+
+![AWS에서 가져온 자산](/images/articles/nextassets-lite/en/f6-aws-assets.png)
+
+AWS 스크린샷은 실제 AWS 계정이 아니라 로컬호스트의 모의 엔드포인트에서 찍었습니다.
+
 ## 문제 해결
 
 ```bash
@@ -284,7 +332,7 @@ docker compose logs --tail 50 backend     # 플랫폼 로그
 docker compose logs --tail 50 scanner     # 노드 로그
 ```
 
-![문제 해결](/images/articles/nextassets-lite/d15-troubleshooting.png)
+![문제 해결](/images/articles/nextassets-lite/en/d15-troubleshooting.png)
 
 **`backend`가 계속 재시작되고 로그에 Redis 또는 NATS 연결 타임아웃이 나오나요?**
 보통 호스트 방화벽이 Docker 브리지 간 포워딩을 막고 있습니다. `iptables -S FORWARD`의 기본 정책을 확인하고 Docker 브리지(`br-*`) 포워딩을 허용한 뒤 재시작하십시오.
@@ -303,6 +351,6 @@ fscan 엔진은 일부 대상에서 서비스 식별에 시간이 오래 걸릴 
 
 ## 맺음말
 
-NextAssets Lite는 플랫폼, 분산 노드, 프로젝트 기반 관리, 중복 제거, 변경 모니터링, 보고서 내보내기를 하나의 흐름으로 연결했으며, 소규모 자산 매핑 플랫폼이나 버그 바운티 자산 모니터링을 직접 운영하기에 충분합니다. 배포할 때는 여전히 고가치 자산으로 다루십시오. 내부망이나 VPN에서만 접근하거나, 인증과 TLS가 있는 리버스 프록시를 앞에 두십시오.
+NextAssets Lite는 플랫폼, 분산 노드, 프로젝트 기반 관리, 중복 제거, 변경 모니터링, 보고서 내보내기, 선택적 AWS 자산 소스를 하나의 흐름으로 연결하며 영어 또는 중국어 UI를 제공합니다. 소규모 자산 매핑 플랫폼이나 버그 바운티 자산 모니터링을 직접 운영하기에 충분합니다. 배포할 때는 여전히 고가치 자산으로 다루십시오. 내부망이나 VPN에서만 접근하거나, 인증과 TLS가 있는 리버스 프록시를 앞에 두십시오.
 
 프로젝트: [github.com/Gh0xE9/NextAssets](https://github.com/Gh0xE9/NextAssets). Issue와 PR을 환영합니다.
