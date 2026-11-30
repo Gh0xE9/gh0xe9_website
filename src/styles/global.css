@@ -991,6 +991,42 @@ html[lang="ko"] .index-list .name {
   padding-left: 1.2em;
 }
 
+.prose img {
+  width: 100%;
+  height: auto;
+  margin: 1.4em 0 1.8em;
+  border: 1px solid var(--rule);
+}
+
+.prose table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1.2em 0 1.8em;
+  font-family: var(--font-sans);
+  font-size: 0.9rem;
+  line-height: 1.6;
+  display: block;
+  overflow-x: auto;
+}
+
+.prose th,
+.prose td {
+  text-align: left;
+  vertical-align: top;
+  padding: 0.55rem 0.9rem 0.55rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.prose th:first-child,
+.prose td:first-child {
+  white-space: nowrap;
+}
+
+.prose th {
+  font-weight: 700;
+  color: var(--paper-2);
+}
+
 .prose blockquote {
   margin: 1.6em 0;
   padding: 0 0 0 1rem;
