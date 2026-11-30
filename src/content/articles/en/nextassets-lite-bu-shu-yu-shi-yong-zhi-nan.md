@@ -1,7 +1,8 @@
 ---
 title: "NextAssets Lite Is Open Source: Deploying and Using a Distributed Asset-Mapping Platform"
-description: Gh0xE9 has open-sourced NextAssets Lite. This guide explains the problem it solves and how it is built, then walks through a real local deployment from the first project to the final results.
+description: Gh0xE9 has open-sourced NextAssets Lite. This guide explains the problem it solves and how it is built, then walks through a real local deployment, from configuration, image builds and node enrollment to the first project, task and results.
 pubDate: 2026-11-29
+updatedDate: 2026-11-30
 tags:
   - Cybersecurity
   - NextAssets
@@ -11,305 +12,297 @@ lang: en
 
 Gh0xE9 has released the Lite edition of NextAssets under the MIT license: [github.com/Gh0xE9/NextAssets](https://github.com/Gh0xE9/NextAssets).
 
-NextAssets is an automated asset discovery and management platform for security practitioners. It replaces the usual mess of scanners running on different boxes and results scattered across files with a single workflow. You create a project and a scan task in the web UI. The task travels over a message queue to any number of scanner nodes. Results flow back to the platform, where they are deduplicated, filed under the right project and task, and searchable with a query language.
+NextAssets is an automated asset discovery and management platform for security practitioners. It turns "scanners scattered across machines, results scattered across files" into a single pipeline: create projects and tasks in a web UI, distribute tasks through a message queue to any number of scanner nodes, and let the results flow back to the platform, where they are deduplicated, filed by project and task, and searchable with a query language.
 
-This guide is based on commit `5ab5a7d` on `main`. Every screenshot comes from a real deployment on a test machine: one platform and three scanner nodes. The scan targets were test services we started on that same machine for this purpose (two nginx sites, a Python HTTP server and a Redis instance), all bound to loopback addresses `127.0.0.11–13`. Nothing outside the machine was scanned.
+This article is based on commit `418feaf` on the repository's `main` branch. Every screenshot comes from a real deployment. The deployment section was recorded end to end on a Debian 13 test machine with Docker 26.1 and Compose 2.26, starting from `git clone`; the feature sections come from a multi-node test environment running the same version. Every scan target was a local service started for this purpose on the test machine (nginx containers, a Python HTTP service and similar, on loopback addresses or the internal compose network). No external target was scanned. Passwords, tokens and key seeds are redacted in the screenshots.
 
-> Use NextAssets only for authorized security testing, asset mapping and teaching, and stay within the written scope you have been given.
+> Use NextAssets only for authorized security testing, asset discovery and education, within the written scope of your authorization.
 
 ## The problem it solves
 
-Anyone who maps an external attack surface or monitors bug-bounty scope runs into the same three problems:
+Mapping an external attack surface or monitoring assets for a bug bounty program usually runs into three problems:
 
-- **Scattered scanning.** VPSes in different regions each run their own scans, and someone has to merge the output by hand.
-- **Duplicates and noise.** The same IP and port get found again and again, with no single place that records where each finding came from.
-- **No audit trail.** Weeks later, it is hard to tell which task found an asset, what parameters it used, and where its logs went.
+- **Scattered scanning**: VPS instances in different regions each run their own scans, and the results have to be merged by hand.
+- **Duplicates and noise**: the same IP and port are found repeatedly, with no common deduplication or record of where a result came from.
+- **No audit trail**: it is hard to tell afterwards which task found which asset, with which parameters, and where the logs are; and nobody notices when an asset changes.
 
-NextAssets splits the work between a platform and distributed probes. The platform owns projects, tasks, results and configuration. Scanner nodes only execute, sending their findings back over NATS JetStream. Assets are deduplicated globally, while the platform keeps a record of every task that found them.
+NextAssets uses a "platform plus distributed probes" model. The platform owns projects, tasks, results and configuration; scanner nodes only execute and send results back over NATS JetStream. Assets are deduplicated globally while keeping the link to every task that found them, and scheduled rescans record the differences between runs and send notifications.
 
 ## Architecture
 
-| Component | Details |
+| Component | Description |
 |---|---|
-| Platform backend | Go (Gin + GORM). The frontend build is embedded into the same binary with `embed`; listens on 8080 by default |
-| Frontend | React 18, Ant Design, Vite |
-| Storage | PostgreSQL 16 for assets, tasks, projects and settings; Redis 7 for dashboard caching and live log tails |
-| Messaging | NATS 2 with JetStream, using three streams: `SCAN_TASKS`, `SCAN_RESULTS`, `NODE_EVENTS` |
-| Scanner node | `nextassets_scanner agent` with two engines: the in-house NextAssets engine (port scanning, HTTP probing, screenshots, GeoIP) and an embedded fscan SDK (service detection, weak-credential checks, POC checks) |
-| Elastic nodes | Optional. With Tencent Cloud credentials, CVM scanner nodes can be created or destroyed from the UI |
+| Platform backend | Go (Gin + GORM); the frontend build is embedded into the same binary with `embed` |
+| Frontend | React 18 + Ant Design + Vite |
+| Storage | PostgreSQL 16 (assets, tasks, projects, settings, change history), Redis 7 (dashboard cache, task log tailing) |
+| Messaging | NATS 2 JetStream with per-node authentication (auth callout) |
+| Scanner node | `nextassets_scanner agent` with two engines: the NextAssets engine (port scanning, service and web fingerprinting, TLS, screenshots, passive web checks) and the embedded fscan SDK |
+| Elastic nodes | Optional; with Tencent Cloud AK/SK configured, CVM scanner nodes can be created or destroyed from the UI |
 
 A task moves through the system like this:
 
-1. You create a task in the UI. The platform writes it to `scan_tasks` and publishes it to `scan.tasks.<node ID>`. If no node is chosen, it goes to the first node that is online.
-2. The node, subscribed to its own task subject, runs the scan and publishes assets, vulnerabilities, log lines and progress to `scan.results.<task ID>`.
-3. The platform consumes those results. Assets are deduplicated by hash and linked to the task, vulnerabilities and logs are stored, and the task is marked complete when it finishes.
-4. Each node sends a token-authenticated heartbeat at a regular interval, which drives its online status in the UI.
+1. A task created in the UI is written to the task table and published to `scan.tasks.<node ID>`. If no node is chosen, an online node is assigned automatically.
+2. The node subscribes to its own task subject, runs the scan, and publishes assets, vulnerabilities, logs, progress and checkpoints to the result subject.
+3. The platform verifies that each result really comes from the task's assigned node, stores assets deduplicated by hash and linked to the task, and stores vulnerabilities and logs.
+4. Nodes send periodic heartbeats that drive their online status. If a node goes offline mid-task, the platform can resume the task from its checkpoint on another online node.
 
-All business configuration lives in the `system_settings` database table and is edited on the Settings page: cloud credentials, the AI assistant, default scan parameters, the scanner image and the public NATS address. No config files are involved.
+Business settings (default scan parameters, retry and resume, notification channels, scanner image and connect address, cloud credentials, AI assistant) live in the `system_settings` database table and are edited on the System Settings page; deployment passwords and keys live in `.env`.
 
-## Lite and the SaaS edition
+## Lite and SaaS editions
 
-The open-source repository is the Lite edition. Its About page spells out the scope. Lite is aimed at individual researchers and small teams and works out of the box. It includes distributed scanning, both engines, full project/task/asset management, Tencent Cloud elastic nodes and UI-based configuration. Enterprise features such as multi-tenancy, scan orchestration, a reporting center and RBAC are reserved for the full edition. According to the README, the SaaS edition also adds automated POC verification and a query backend rebuilt for very large asset volumes.
+The open-source release is the Lite edition. Its About page states that it targets individual researchers and small teams and works out of the box, with distributed scanning, two engines, end-to-end project, task and asset management, Tencent Cloud elastic nodes and visual configuration. Enterprise features such as multi-tenancy, scan workflow orchestration and RBAC are only in the full edition.
 
-![About page](/images/articles/nextassets-lite/18-about.png)
+![About page](/images/articles/nextassets-lite/u07-about.png)
 
 ## Deployment
 
-### Option 1: Docker Compose (recommended by the repository)
+All you need is a Linux host with Docker and the Compose v2 plugin, plus `git` and `openssl`. All images are built locally from source; no prebuilt images are required. The web UI listens on `18080` by default and every API requires login. NATS binds to `127.0.0.1:14222` by default and only needs to be exposed when remote nodes connect.
 
-The README's method needs only Docker with the Compose plugin:
+### 1. Clone and configure `.env`
 
 ```bash
 git clone https://github.com/Gh0xE9/NextAssets.git
 cd NextAssets
+cp .env.example .env
+# replace the four infrastructure passwords with long random strings
+for k in POSTGRES_PASSWORD REDIS_PASSWORD NATS_TOKEN NATS_SYS_PASSWORD; do
+  sed -i "s/^$k=.*/$k=$(openssl rand -hex 24)/" .env
+done
+# account key for per-node NATS auth: line 1 is the seed, line 2 the public key
+docker run --rm natsio/nats-box nk -gen account -pubout > /tmp/nk.txt
+sed -i "s/^NATS_CALLOUT_SEED=.*/NATS_CALLOUT_SEED=$(sed -n 1p /tmp/nk.txt)/; s/^NATS_CALLOUT_ISSUER=.*/NATS_CALLOUT_ISSUER=$(sed -n 2p /tmp/nk.txt)/" .env
+rm -f /tmp/nk.txt
+# master key that encrypts cloud credentials, the AI key and notification webhooks; back it up
+sed -i "s/^SECRET_KEY=.*/SECRET_KEY=$(openssl rand -hex 32)/" .env
+```
+
+![Configure .env](/images/articles/nextassets-lite/d01-env.png)
+
+Key variables:
+
+| Variable | Purpose |
+|---|---|
+| `POSTGRES_PASSWORD` / `REDIS_PASSWORD` | Database and Redis passwords, required |
+| `NATS_TOKEN` | Password the platform itself uses for NATS, required |
+| `NATS_SYS_PASSWORD` | NATS system account password, used to disconnect a node when it is deleted or its token is reset, required |
+| `NATS_CALLOUT_SEED` / `NATS_CALLOUT_ISSUER` | Signing key for per-node credentials, required |
+| `ADMIN_PASSWORD` | Initial admin password; if empty, a random one is generated on first start and must be changed at first login |
+| `SECRET_KEY` | Master key for encrypting sensitive settings, recommended |
+| `NATS_BIND` | NATS listen address, default `127.0.0.1`; set to `0.0.0.0` with a firewall when remote nodes connect |
+
+### 2. Build the images and start
+
+```bash
+docker compose --profile agent build
 docker compose up -d
+docker compose ps
 ```
 
-Then open `http://localhost:18080`. On first start the platform creates its tables and indexes automatically. Compose starts PostgreSQL, Redis, NATS and the platform backend. A local scanner node lives in the `agent` profile; start it with `docker compose --profile agent up -d` when you need it.
+The build produces two images: `nextassets-platform` (frontend and backend) and `nextassets-scanner` (scanner node). The platform runs four services, PostgreSQL, Redis, NATS and the backend; tables and migrations are created on first start.
 
-Host port mappings:
+![Build images](/images/articles/nextassets-lite/d02-build.png)
 
-| Service | Host port | Purpose |
-|---|---|---|
-| Platform web | 18080 | UI and API |
-| NATS | 14222 | Remote scanner nodes connect here |
-| PostgreSQL | 15432 | Local debugging; remove in production |
-| Redis | 16379 | Local debugging; remove in production |
+![Start services](/images/articles/nextassets-lite/d03-compose-up.png)
 
-> Note: as of commit `5ab5a7d`, two pieces of source are missing from the repository: `backend/wire_gen.go` and the scanner's `scanner/biz/scanner/` package. Both are excluded by `.gitignore` rules in their directories. Building the images from source will therefore fail for now, and no `gh0xe9/nextassets-*` images have been published on Docker Hub yet. Once upstream adds the missing files, the commands above will work as written.
+### 3. First login and password change
 
-### Option 2: Manual deployment without Docker (what we tested)
-
-Our test machine had no Docker, so we started each component by hand and bound everything to `127.0.0.1`. Environment: Debian, Go 1.27, Node 22, pnpm 10.
-
-**1. Infrastructure**
+When `ADMIN_PASSWORD` is empty, the initial password is printed only once, in the backend log of the first start:
 
 ```bash
-sudo apt-get install -y postgresql redis-server libpcap-dev chromium
-sudo service postgresql start && sudo service redis-server start
-sudo -u postgres psql -c "CREATE USER nextassets WITH PASSWORD 'use-a-strong-password';" \
-                      -c "CREATE DATABASE nextassets OWNER nextassets;"
-
-# NATS: download nats-server from github.com/nats-io/nats-server/releases,
-# enable JetStream and listen on localhost only
-nats-server -a 127.0.0.1 -p 4222 -js -sd ./nats-data -m 8222
+docker compose logs backend | grep -A2 "管理员账号已初始化"
 ```
 
-**2. Build the frontend and embed it into the backend**
+![Initial password in the log](/images/articles/nextassets-lite/d04-admin-password-log.png)
+
+Open `http://<server IP>:18080` and sign in as `admin` with the initial password. After signing in with the generated password, the platform forces a "change admin password" dialog before anything else can be used. Repeated failed logins trigger a lockout.
+
+![Login](/images/articles/nextassets-lite/d05-login.png)
+
+![Forced password change](/images/articles/nextassets-lite/d06-force-change-password.png)
+
+### 4. Add and connect a scanner node
+
+On the Nodes page, click "Add node", enter a name and click "Create and generate connect command". The dialog shows the node ID, the node token and the start command. **The token is shown only once**; the platform stores only its hash, and a lost token can be reset from the node actions.
+
+![Add node](/images/articles/nextassets-lite/d07-node-create.png)
+
+![Connect info](/images/articles/nextassets-lite/d08-node-connect-info.png)
+
+A local node connects over the internal compose network: put the node ID and token into `SCANNER_NODE_ID` and `SCANNER_NODE_TOKEN` in `.env` and start the `scanner` service. Once the log shows it connected to NATS and subscribed to `scan.tasks.<ID>`, the node appears online in the list.
 
 ```bash
-cd frontend && pnpm install --frozen-lockfile && pnpm run build
-cd ../backend && rm -rf dict && cp -r ../frontend/dist dict
+docker compose --profile agent up -d scanner
+docker compose logs scanner | tail
 ```
 
-**3. Build and start the platform**
+![Start the local node](/images/articles/nextassets-lite/d09-scanner-up.png)
 
-Until upstream commits `wire_gen.go`, you have to add it yourself. `wire.go` declares only two constructors, so a hand-written equivalent is enough. In our test, `wire v0.6.0` could not compile on Go 1.27 because of the old `x/tools` version it depends on. Create `backend/wire_gen.go`:
+![Node online](/images/articles/nextassets-lite/d10-node-online.png)
 
-```go
-//go:build !wireinject
+For a remote node, set the node connect address under System Settings → Scanner nodes (for example `nats://<platform public IP>:14222`), change `NATS_BIND` in `.env` to `0.0.0.0`, run `docker compose up -d nats`, allow only the scanner IPs in your firewall, and then run the Docker or binary start command from the dialog on the scanning machine.
 
-package main
+The GeoIP databases (GeoLite2-City / GeoLite2-ASN) are not distributed with the repository because of the MaxMind EULA. Download them yourself into `./scanner/mmdb/` if you need them; scanning works without them.
 
-import (
-	v1 "github.com/Gh0xE9/NextAssets/backend/api/v1"
-	"github.com/Gh0xE9/NextAssets/backend/biz/service"
-	data "github.com/Gh0xE9/NextAssets/backend/db"
-	"gorm.io/gorm"
-)
+### 5. The first scan
 
-func InitAssetHandler(db *gorm.DB) *v1.AssetHandler {
-	return v1.NewAssetHandler(service.NewAssetService(data.NewAssetRepo(db)))
-}
+Create a project under Projects, then click "Create task" in the project to open the three-step wizard.
 
-func InitDashboardHandler(db *gorm.DB) *v1.DashboardHandler {
-	return v1.NewDashboardHandler(service.NewAssetService(data.NewAssetRepo(db)))
-}
-```
+**Step 1: targets.** One per line; IPs, CIDRs, domains and URLs can be mixed. The wizard counts each target type live, and unrecognized lines are counted separately and dropped on submit.
 
-Then build and run:
+![New scan: targets](/images/articles/nextassets-lite/d11-task-targets.png)
 
-```bash
-go build -o nextassets .
-NEXTASSETS_SERVER_PORT=18080 \
-NEXTASSETS_MYSQL_HOST=127.0.0.1 NEXTASSETS_MYSQL_PASSWORD='your-password' \
-NEXTASSETS_REDIS_HOST=127.0.0.1 \
-NEXTASSETS_NATS_URL=nats://127.0.0.1:4222 \
-GIN_MODE=release ./nextassets
-```
+**Step 2: parameters.** Choose the engine (NextAssets or fscan) and set the port preset, concurrency, timeout and tags. The wizard starts from the defaults in System Settings. The NextAssets engine can also toggle screenshots, directory probing and the same-origin crawler.
 
-The platform is ready once the log shows that the server has started, NATS is connected and the `scan.results` consumer is running.
+![New scan: parameters](/images/articles/nextassets-lite/d12-task-params.png)
 
-> The environment variables say `MYSQL`, but the database is PostgreSQL; the name is historical. Also, the current code ignores `NEXTASSETS_SERVER_HOST` and always listens on every interface. For our test we changed the last line of `main.go` to `r.Run(host + ":" + port)` so it would listen on localhost only. On a public server, firewall port 18080 without exception.
+**Step 3: confirm.** Name the task, choose a node (automatic by default) and the project, review, and dispatch.
 
-**4. Scanner nodes**
+![New scan: confirm](/images/articles/nextassets-lite/d13-task-confirm.png)
 
-Nodes need CGO (libpcap). GeoIP lookups require the MaxMind GeoLite2 databases (`GeoLite2-City.mmdb`, `GeoLite2-ASN.mmdb`), which you download separately and point to with `GEOLITE_CITY_PATH` and `GEOLITE_ASN_PATH`. Without them the node still runs, and country/region shows as unknown.
+The demo scanned a temporary nginx container on the compose network. When the task finishes, its detail page shows the engine, parameters, executing node, progress, discovered assets, vulnerabilities and the full log.
 
-```bash
-cd scanner && CGO_ENABLED=1 go build -o nextassets_scanner .
-NEXTASSETS_NATS_URL=nats://127.0.0.1:4222 \
-NEXTASSETS_NODE_ID=<node ID> NEXTASSETS_NODE_TOKEN=<node token> \
-FSCAN_POC_PATH=../fscan/webscan/pocs \
-./nextassets_scanner agent
-```
+![Task detail](/images/articles/nextassets-lite/d14-task-detail.png)
 
-You create the node ID and token on the Distributed Nodes page, covered next. Because the built-in engine's source is not in the repository yet, the nodes we built could only run the fscan engine, so every scan below uses fscan.
+## Everyday use
 
-## Walkthrough
+### Dashboard and query syntax
 
-The interface is in Chinese. Page and button names below are given in English translation.
+The dashboard shows counts of projects, tasks, assets and online scanners at the top, an asset search box in the middle, then asset distribution by project, top tasks by assets, live activity and the daily trend, with the AI assistant on the right (configure an OpenAI-compatible endpoint in System Settings first).
 
-### 1. Add scanner nodes
+![Dashboard](/images/articles/nextassets-lite/u01-dashboard.png)
 
-Open **Distributed Nodes** and click **Add Node**, then enter a name and region. The platform generates a node ID and a token. The token is shown only once, at creation. To rotate it, use **Reset Token**; the old token stops working immediately.
-
-We created three nodes and started them with the hostnames `scanner-node-01/02/03`. Once a node is up, the list shows its status, egress IP, version, active task count and last heartbeat. The lower half of the page handles Tencent Cloud elastic nodes. After you enter credentials in Settings, choose a region, instance type and count, and the platform provisions the machines. Each one installs Docker through cloud-init and joins the platform as a node.
-
-![Distributed nodes](/images/articles/nextassets-lite/13-nodes.png)
-
-### 2. Create a project
-
-Projects are how tasks are organized. A project has just a name and a description, and the list can be shown as cards or as a table. We created two: "Demo Lab", holding three single-target tasks, and "Internal Asset Inventory", holding one task that covers all three hosts.
-
-![Projects](/images/articles/nextassets-lite/02-projects.png)
-
-### 3. Create a scan task
-
-Click **Create Task** on a project page, or **New Scan** on the Scan Tasks page. Both open a three-step wizard.
-
-**Step 1: Targets.** Enter one target per line. IPs, CIDR ranges, domains and URLs can be mixed, and the wizard counts each type as you type. Domains are extracted from URLs automatically. Anything it cannot parse is counted separately and dropped on submit.
-
-![New scan: targets](/images/articles/nextassets-lite/07a-task-wizard-targets.png)
-
-**Step 2: Parameters.** Choose an engine (NextAssets or fscan), then set ports, thread count, timeout and tags. Port presets cover common web ports, the top 1,000, all ports, database ports and common internal ports, or you can enter your own. The NextAssets engine has separate switches for weak-credential checks and website screenshots. The fscan engine adds a scan mode, web timeout, proxy and POC filter.
-
-![New scan: parameters](/images/articles/nextassets-lite/07b-task-wizard-params.png)
-
-**Step 3: Confirm.** Name the task, pick a node (the default, auto-assign, sends it to the first online node) and a project. Review the engine, ports and target counts, then click **Confirm**.
-
-![New scan: confirm](/images/articles/nextassets-lite/07c-task-wizard-confirm.png)
-
-For the demo we dispatched five tasks:
-
-| Task | Targets | Ports | Node |
-|---|---|---|---|
-| Web site probe | 127.0.0.11 (two nginx sites) | 80, 8080 | scanner-node-01 |
-| API gateway probe | 127.0.0.12 (nginx + Python HTTP) | 8000, 9000 | scanner-node-02 |
-| Database port check | 127.0.0.13 (Redis) | Database preset | scanner-node-03 |
-| Range inventory | 127.0.0.11–13 | 80, 8000, 8080, 9000, 6379 | Auto-assign |
-| Built-in engine test | 127.0.0.11 | Common web | scanner-node-01 |
-
-The first three were pinned to different nodes and ran in parallel.
-
-### 4. Track tasks
-
-The **Scan Tasks** page lists every task. You can filter by project, status, node and name, and each row shows progress, node, engine, and start and finish times.
-
-![Scan task list](/images/articles/nextassets-lite/06-scan-tasks.png)
-
-Open any task to see its details: engine, ports, parameters, node, targets, and the number of assets, vulnerabilities and log lines it produced. The **Source tasks** column in the asset table lists every task that found a given asset. `127.0.0.11:80`, for example, was found by both "Web site probe" and "Range inventory", yet it is stored as a single asset.
-
-![Task details](/images/articles/nextassets-lite/08-task-detail.png)
-
-The **Logs** tab keeps every line the node sent back, so you can review it in full after the task ends. It is the first place to look when parameters or timeouts misbehave.
-
-![Task logs](/images/articles/nextassets-lite/10-task-logs.png)
-
-The **Vulnerabilities** tab lists what the task found. Our demo Redis instance had no password on purpose, and fscan flagged it as unauthorized access.
-
-![Task vulnerabilities](/images/articles/nextassets-lite/09-task-vulns.png)
-
-### 5. Review results by project
-
-The top of a project page shows counts of tasks, assets, domains, IPs and vulnerabilities. Below that are three tabs: tasks, assets and vulnerabilities.
-
-![Project details](/images/articles/nextassets-lite/03-project-detail.png)
-
-The assets tab lists each IP and port with the tasks that found it. **Copy IPs** in the top-right corner copies the current list for use in other tools.
-
-![Project assets](/images/articles/nextassets-lite/04-project-assets.png)
-
-![Project vulnerabilities](/images/articles/nextassets-lite/05-project-vulns.png)
-
-### 6. Asset Center
-
-The **Asset Center** organizes everything by project. Project and task navigation sits on the left. Across the top, vulnerabilities are counted by severity (critical, high, medium, low). Below are task cards and a site relationship graph that shows which task discovered which host.
-
-![Asset Center](/images/articles/nextassets-lite/11-asset-center.png)
-
-### 7. Home page and query syntax
-
-The home page opens with counts of projects, tasks, assets and online scanners, followed by an asset search box. Below are charts for assets per project, top tasks by asset count, a live activity feed and a daily trend. The AI assistant sits on the right.
-
-![Home](/images/articles/nextassets-lite/01-dashboard.png)
-
-The search box takes a FOFA-style query language. The most useful fields are:
+The search box accepts a FOFA-like DSL. Common fields:
 
 | Field | Meaning | Example |
 |---|---|---|
-| `ip` | IP address, CIDR supported | `ip="10.0.0.0/24"` |
-| `ip.port` | Port; supports `IN`, `=`, `!=` | `ip.port IN (80,443,8080)` |
+| `ip` | IP, CIDR supported | `ip="10.0.0.0/24"` |
+| `ip.port` | Port, supports `IN`, `=`, `!=` | `ip.port IN (80,443,8080)` |
 | `domain` | Domain | `domain="example.com"` |
 | `hash` | Asset hash | `hash="c4ca4238a0b923820dcc509a6f75849b"` |
 | `country` / `province` | Country / province | `country="cn"` |
-| `create_time` / `update_time` | Timestamps | `create_time>="2026-01-01"` |
+| `create_time` / `update_time` | Time | `create_time>="2026-01-01"` |
 
-Conditions combine with `&&`, `||`, `!` and parentheses, and `~` means a fuzzy match. Any other field name is looked up as a key in the asset's JSON context.
+Conditions combine with `&&`, `||`, `!` and parentheses, and `~` means fuzzy match. A malformed query returns an error instead of every asset.
 
-### 8. Settings
+![Asset search](/images/articles/nextassets-lite/u06-assets-dsl.png)
 
-Every business setting is edited here and saved in one batch with **Save** in the top-right corner. Leaving a password field empty keeps its current value.
+### Projects, tasks and assets
 
-- **Tencent Cloud elastic nodes:** SecretId, SecretKey, default region, instance type, image ID, VPC and security group.
-- **AI assistant:** an OpenAI-compatible API base, API key and model. When enabled, the home-page assistant calls this endpoint through the platform.
-- **Scanner nodes:** the node image, plus the public NATS address that cloud nodes connect back to.
-- **Default scan parameters:** port range, concurrency, timeout and screenshots.
+Projects are where tasks are organized. The project detail page shows counts of tasks, assets, domains, IPs and vulnerabilities, followed by tabs for tasks, assets, vulnerabilities and "Monitoring & changes".
 
-![Settings: Tencent Cloud](/images/articles/nextassets-lite/14-settings-cloud.png)
+![Projects](/images/articles/nextassets-lite/u02-projects.png)
 
-![Settings: AI assistant](/images/articles/nextassets-lite/15-settings-ai.png)
+![Project detail](/images/articles/nextassets-lite/u03-project-detail.png)
 
-![Settings: scanner nodes](/images/articles/nextassets-lite/16-settings-node.png)
+The Task Center lists every task with filters for project, status, node and name. The Asset Center lists all deduplicated assets with port, service and title; its "source tasks" column records every task that found an asset.
 
-![Settings: default scan parameters](/images/articles/nextassets-lite/17-settings-scan.png)
+![Task Center](/images/articles/nextassets-lite/u04-scan-tasks.png)
 
-## FAQ and troubleshooting
+![Asset Center](/images/articles/nextassets-lite/u05-assets.png)
 
-**A task stays at "Dispatched" and never shows "Running".**
-This is a display issue in the current version. Progress from the node does update (the progress bar moves), and the status switches straight to "Completed" at the end. The node and the platform use different field names for the status value; we have reported it upstream.
+The Nodes page shows each node's status, host, version, active tasks and last heartbeat.
 
-**fscan names the wrong service, for example SMTP on an nginx port.**
-fscan tries several protocol plugins on each port, and every plugin reports a result. The platform deduplicates by IP and port, so each new result overwrites the last, and the stored service name is whichever plugin answered last. When the exact service matters, go by the `web` and `identified` lines in the task log.
+![Nodes](/images/articles/nextassets-lite/u08-nodes.png)
 
-**The fscan options in the wizard (`-m`, `-nobr`, `-nopoc`, proxy and so on) seem to have no effect.**
-They don't, for now. The node expects a different set of key names, so it ignores these and logs "ignoring unknown fscan_opts key". POC checks are off by default, and weak-credential checks follow only the weak-credential switch.
+## What is new in this version
 
-**A NextAssets-engine task shows "Completed" with zero assets.**
-The built-in engine's source is not in the open-source repository yet. Use the fscan engine until upstream adds it.
+### Asset detail: directory scan, crawler, CORS, Source Map
 
-**The home page shows zero projects and tasks.**
-The overview is computed once when the backend starts and cached for an hour. Call `POST /api/v1/dashboard/cache/clear` and reload the page to refresh the asset count. The project and task counts are not yet wired to the new project and task tables.
+When the NextAssets engine scans a web service, it runs a few passive checks. Their results appear in the "Scan results" tabs of the asset detail page, and the "Scan overview" on the left summarizes the counts. These checks send ordinary GET requests and record response characteristics only; there is no exploitation and no brute force:
 
-**Each target takes one to three minutes.**
-After fscan finishes service detection, the SDK does not always return right away. The node gives each target a hard 180-second timeout, then logs it as skipped and moves on. In our test, a single target took between 60 and 180 seconds.
+- **Directory scan**: probes a small built-in list of common paths with rate limiting, recording only status code, length and title.
+- **Crawler**: follows same-origin links only, up to 2 levels / 30 pages, never external links.
+- **CORS**: sends requests with an external Origin and a null Origin, inspects only the response headers, and flags overly permissive configurations.
+- **Source Map**: checks same-origin JavaScript for a SourceMap header, a `sourceMappingURL` comment or a `.map` file, and lists only the source file names and count without reconstructing source code.
 
-**My node's name was replaced by its hostname.**
-Heartbeats carry the hostname and overwrite the name entered in the UI. If you want readable names, set the scanner machine's hostname.
+![Directory scan](/images/articles/nextassets-lite/f1-dirscan.png)
 
-## Hardening recommendations
+![Crawler](/images/articles/nextassets-lite/f1-spider.png)
 
-NextAssets is a scanner, so treat any deployment of it as a high-value system. Based on our code review of `5ab5a7d`:
+![CORS](/images/articles/nextassets-lite/f1-cors.png)
 
-1. **Do not expose the platform to the internet.** The web UI and API have no login in the current version. Settings (including cloud credentials and the AI key), node management and task dispatch are all open to anyone who can reach them. Keep it on localhost, an internal network or a VPN, or put an authenticating reverse proxy in front.
-2. **Protect NATS.** NATS has no authentication by default, yet port 14222 has to be reachable by your nodes. Configure NATS accounts and TLS, and firewall the port so only your own node IPs can connect.
-3. **Remove the debug port mappings.** In production, drop the host mappings for PostgreSQL (15432) and Redis (16379), and replace the default database password with a strong one.
-4. **Use a least-privilege cloud account.** Give the Tencent Cloud credentials to a sub-account that can only create, list and destroy CVM instances.
-5. **Guard node tokens.** Reset a node's token as soon as the node is retired or the token may have leaked.
-6. **Keep dependencies current.** Our review found fixed vulnerabilities in the versions of `golang.org/x/net`, `pgx`, `protobuf` and `react-router` that the repository pins. Upgrade them before you build.
+![Source Map](/images/articles/nextassets-lite/f1-sourcemap.png)
+
+### Per-node NATS isolation
+
+Each node uses its own NATS credentials (user `node-<ID>`, password = node token), and the platform issues its permissions through auth callout. A node can reach only its own task, result, heartbeat and cancel subjects; a wrong token is rejected, and so is any access to another node's subjects. Deleting a node or resetting its token disconnects its existing connection immediately. Results are additionally checked against the task's assigned node.
+
+### Pause, resume, checkpoints and retry
+
+Running tasks can be paused and resumed at any time. Nodes record a checkpoint per target, so a resumed task skips targets that are already done. If a node goes offline or restarts mid-task, the platform can automatically resume the task from its checkpoint on an online node; failed tasks are retried with the configured count and interval, and the task detail shows the attempt count and the latest error.
+
+![Paused task](/images/articles/nextassets-lite/f3-task-paused.png)
+
+![Automatic resume after interruption](/images/articles/nextassets-lite/f3-auto-resumed.png)
+
+![Automatic retry after failure](/images/articles/nextassets-lite/f3-retried.png)
+
+Retry count, retry interval and automatic resume are configured under System Settings → Default scan parameters.
+
+![Retry and resume settings](/images/articles/nextassets-lite/f3-settings-retry.png)
+
+### Change monitoring and notifications
+
+The project's "Monitoring & changes" tab enables scheduled rescans: set the targets, port range and interval (5 minutes to 30 days). After each rescan the platform compares the results with the project's existing assets and records new ports, assets going offline, assets coming back and title changes. A rescan can also be started on demand.
+
+![Scheduled rescan settings](/images/articles/nextassets-lite/f4-monitor-config.png)
+
+![Project change history](/images/articles/nextassets-lite/f4-project-changes.png)
+
+Changes across all projects are collected under Asset Center → Asset changes, and each asset's changes also appear on its detail page.
+
+![Asset changes](/images/articles/nextassets-lite/f4-global-changes.png)
+
+Changes can be pushed to DingTalk, Feishu or WeCom bots, or to a generic webhook. DingTalk and Feishu signing are supported, and the generic webhook carries an HMAC-SHA256 signature header so the receiver can verify it. Webhook URLs and secrets are stored encrypted like other secrets, and the page shows only their last few characters. Each channel has a "Test" button that sends a test message with the saved configuration.
+
+![Notification settings](/images/articles/nextassets-lite/f4-settings-notify.png)
+
+![Test notification](/images/articles/nextassets-lite/f4-notify-test.png)
+
+### Report export
+
+"Export report" on the project and task detail pages produces Excel (xlsx) or PDF. The Excel report has five sheets, overview, assets, vulnerabilities, asset changes and scan tasks, with cells written as text; the PDF report embeds a CJK font. Reports do not include the raw requests and responses of vulnerabilities.
+
+![Export report](/images/articles/nextassets-lite/f5-export-menu.png)
+
+![PDF report](/images/articles/nextassets-lite/f5-pdf.png)
+
+### Security hardening
+
+Compared with the first open-source release, this version tightens security across the board:
+
+- Every API requires login, repeated failed logins trigger a lockout, and write operations are recorded in an audit log; a random initial password must be changed on first use.
+- Sensitive settings such as cloud credentials, the AI key and notification webhooks are write-only, returned masked by the API, and encrypted at rest when `SECRET_KEY` is set.
+- Node tokens are stored only as hashes and shown once; NATS requires authentication, listens on localhost by default and isolates permissions per node.
+- Database, Redis and NATS passwords must be set explicitly in `.env`; there are no default passwords.
+
+## Troubleshooting
+
+```bash
+docker compose --profile agent ps -a      # service status
+docker compose logs --tail 50 backend     # platform log
+docker compose logs --tail 50 scanner     # node log
+```
+
+![Troubleshooting](/images/articles/nextassets-lite/d15-troubleshooting.png)
+
+**`backend` keeps restarting with Redis or NATS connection timeouts?**
+Usually the host firewall blocks forwarding between Docker bridges. Check the default policy in `iptables -S FORWARD`, allow forwarding for the Docker bridges (`br-*`) and restart.
+
+**A node stays "not connected"?**
+Check `docker compose logs scanner`. An authorization failure means the node ID or token is wrong; the token is shown only once, so reset it, update `.env` and start again. For remote nodes, also check the connect address, `NATS_BIND` and the firewall.
+
+**Lost the initial password?**
+It appears only once, in the log of the first initialization. If there is no data yet, `docker compose down -v` removes the volumes and `up -d` initializes again (this deletes all data).
+
+**A single target scans slowly?**
+Service identification in the fscan engine can take a long time on some targets. Nodes apply a hard timeout per target, log it as skipped and move on. Use the NextAssets engine when you need faster results.
+
+**Upgrading**
+`git pull && docker compose --profile agent build && docker compose --profile agent up -d`.
 
 ## Closing
 
-NextAssets Lite ties together the platform, distributed nodes, project-based organization and result deduplication. That is already enough to run your own small asset-mapping platform or bug-bounty scope monitor. Once the missing source is restored and authentication lands, it will be a much better fit for production use.
+NextAssets Lite connects the platform, distributed nodes, project-based management, deduplication, change monitoring and report export into one pipeline, which is enough to run your own small asset-mapping platform or bug bounty asset monitor. Still treat it as a high-value asset when deploying: access it only from an internal network or VPN, or put a reverse proxy with authentication and TLS in front of it.
 
-Repository: [github.com/Gh0xE9/NextAssets](https://github.com/Gh0xE9/NextAssets). Issues and pull requests are welcome.
+Project: [github.com/Gh0xE9/NextAssets](https://github.com/Gh0xE9/NextAssets). Issues and pull requests are welcome.
