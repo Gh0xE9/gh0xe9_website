@@ -2,6 +2,7 @@
 import { navItems, site } from '../lib/site';
 import Wordmark from './Wordmark.astro';
 import EagleMark from './EagleMark.astro';
+import ProductMenu from './ProductMenu.astro';
 import { localeMeta, locales, localizeHref, pathWithoutLocale, type Locale } from '../lib/i18n';
 import { t } from '../lib/messages';
 
@@ -30,6 +31,7 @@ function isCurrent(path: string) {
       navItems.map((item) => {
         const href = localizeHref(locale, item.path);
         const labels = copy.nav[item.id];
+        if (item.id === 'tools') return <ProductMenu locale={locale} current={isCurrent(item.path)} />;
         return (
           <a href={href} aria-current={isCurrent(item.path) ? 'page' : undefined}>
             {labels.label}

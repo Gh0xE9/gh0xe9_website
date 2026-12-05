@@ -16,6 +16,9 @@ const zh = {
   description:
     'Gh0xE9（Ghost In The Bytes）是一支研发型科技团队，以人类共同福祉与长远未来为价值坐标，核心方向覆盖网络防御、APT 威胁情报研究、安全防护与脑机接口，我们坚持长期主义与负责任创新，不以短期热点为转移，而是把对安全、技术与社会福祉的长远判断，持续沉淀为用户可直接使用的产品与平台，让前沿技术更稳妥、更可持续地服务于人类共同利益。',
   motto: '观微知著，消隐于无形。',
+  mottoLead: '观微知著，',
+  mottoAcc: '消隐于无形。',
+  hero: { entry: '入口', hint: '滚动继续', index: '清单', org: '组织' },
   nav: {
     home: { label: '首页', sub: 'Home' },
     about: { label: '团队', sub: 'About' },
@@ -45,10 +48,14 @@ const zh = {
     articlesNote: '团队后续会在这里发布技术文章。',
     noArticles: '还没有已发布的文章。',
     browseArticles: '进入文章栏目',
+    latestTitle: '最新文章',
+    allArticles: '全部文章',
   },
   about: {
     title: '团队',
     kicker: 'About the team',
+    heroL1: ['在', '字节', '里看见线索，'],
+    heroL2: ['再决定', '跳到哪里', '。'],
     description:
       '了解 Gh0xE9（Ghost In The Bytes）的核心方向与公开信息。',
     intro:
@@ -65,6 +72,9 @@ const zh = {
   services: {
     title: '业务',
     kicker: 'What we do',
+    heroL1: ['以实战安全经验为底座，', '', ''],
+    /* \u200B marks where a narrow screen may fold the phrase */
+    heroL2: ['把研究成果', '做成\u200B用户可直接使用的\u200B产品与平台', '。'],
     description:
       '',
     intro:
@@ -121,6 +131,14 @@ const zh = {
     officialKind: '官方介绍',
     githubKind: 'GitHub',
     internalKind: '内部',
+    /* the products entry in the header opens on NextAssets; copy follows its README */
+    menu: {
+      docs: '官方文档',
+      github: 'GitHub',
+      guide: 'Lite 部署指南',
+      more: '更多产品',
+      all: '查看全部产品',
+    },
     items: [
       {
         id: 'nextassets',
@@ -206,6 +224,9 @@ const en = {
   description:
     'Gh0xE9 (Ghost In The Bytes) is a research-driven technology team. Its coordinates are the shared well-being of humanity and the long future. Its core directions cover network defense, APT threat intelligence research, security protection, and non‑invasive brain‑computer interfaces. We hold to long-termism and responsible innovation, and do not pivot with short-lived trends. Instead we keep settling our long view of security, technology, and social well-being into products and platforms people can use directly, so that frontier technology can serve humanity’s common interest more steadily and more sustainably.',
   motto: 'Observe subtle clues to eliminate hidden risks.',
+  mottoLead: 'Observe subtle clues ',
+  mottoAcc: 'to eliminate hidden risks.',
+  hero: { entry: 'Entry', hint: 'Scroll to continue', index: 'Index', org: 'Org' },
   nav: {
     home: { label: 'Home', sub: '首页' },
     about: { label: 'Team', sub: '团队' },
@@ -236,10 +257,14 @@ const en = {
     articlesNote: 'Technical writing from the team will appear here later.',
     noArticles: 'No published articles yet.',
     browseArticles: 'Browse articles',
+    latestTitle: 'Latest articles',
+    allArticles: 'All articles',
   },
   about: {
     title: 'The team',
     kicker: 'About the team',
+    heroL1: ['See the clue ', 'in the bytes', ','],
+    heroL2: ['then decide ', 'where to jump', '.'],
     description:
       'The core directions and public information of Gh0xE9 (Ghost In The Bytes).',
     intro:
@@ -256,6 +281,8 @@ const en = {
   services: {
     title: 'Services',
     kicker: 'What we do',
+    heroL1: ['With practical security experience as the base,', '', ''],
+    heroL2: ['we turn research ', 'into products and platforms people can use directly', '.'],
     description: '',
     intro: '',
     contactUs: 'Contact us',
@@ -308,6 +335,13 @@ const en = {
     officialKind: 'Official introduction',
     githubKind: 'GitHub',
     internalKind: 'Internal',
+    menu: {
+      docs: 'Documentation',
+      github: 'GitHub',
+      guide: 'Lite deployment guide',
+      more: 'More products',
+      all: 'All products',
+    },
     items: [
       {
         id: 'nextassets',
@@ -391,6 +425,9 @@ const ko = {
   description:
     'Gh0xE9(Ghost In The Bytes)는 연구개발형 기술 팀이다. 인류의 공동 복지와 장기적 미래를 가치의 좌표로 삼고, 핵심 방향은 네트워크 방어, APT 위협 정보 연구, 보안 보호, 비침습적 뇌-컴퓨터 인터페이스를 아우른다. 우리는 장기주의와 책임 있는 혁신을 지키며, 단기 유행에 흔들리지 않는다. 그 대신 보안, 기술, 사회 복지에 대한 장기적 판단을 사용자가 직접 쓸 수 있는 제품과 플랫폼으로 계속해서 응축해, 최전선의 기술이 더 안정적이고 지속 가능한 방식으로 인류의 공동 이익에 봉사하게 한다.',
   motto: '미세한 단서를 관찰해, 숨은 위험을 없앤다.',
+  mottoLead: '미세한 단서를 관찰해, ',
+  mottoAcc: '숨은 위험을 없앤다.',
+  hero: { entry: '입구', hint: '계속 스크롤', index: '목록', org: '조직' },
   nav: {
     home: { label: '홈', sub: 'Home' },
     about: { label: '팀', sub: 'Team' },
@@ -421,10 +458,14 @@ const ko = {
     articlesNote: '팀의 기술 글을 이후 이곳에 게시한다.',
     noArticles: '아직 게시된 글이 없다.',
     browseArticles: '글 목록',
+    latestTitle: '최근 글',
+    allArticles: '모든 글',
   },
   about: {
     title: '팀',
     kicker: 'About the team',
+    heroL1: ['바이트 속에서 ', '단서를 보고', ','],
+    heroL2: ['어디로 ', '점프할지를 정한다', '.'],
     description:
       'Gh0xE9(Ghost In The Bytes)의 핵심 방향과 공개 정보를 소개한다.',
     intro:
@@ -441,6 +482,8 @@ const ko = {
   services: {
     title: '업무',
     kicker: 'What we do',
+    heroL1: ['실전 보안 경험을 바탕으로', '', ''],
+    heroL2: ['연구 성과를 ', '사용자가 직접 쓸 수 있는 제품과 플랫폼으로', ' 만든다.'],
     description: '',
     intro: '',
     contactUs: '연락하기',
@@ -493,6 +536,13 @@ const ko = {
     officialKind: '공식 소개',
     githubKind: 'GitHub',
     internalKind: '내부',
+    menu: {
+      docs: '공식 문서',
+      github: 'GitHub',
+      guide: 'Lite 배포 가이드',
+      more: '더 많은 제품',
+      all: '전체 제품 보기',
+    },
     items: [
       {
         id: 'nextassets',

@@ -1,4 +1,40 @@
+import { attachDeckField, type DeckField } from './deck-field';
 import type { FieldMode } from './service-scenes';
+import {
+  NA_CORE,
+  NA_FEEDS,
+  NA_H,
+  NA_NODES,
+  naFeedX,
+  naRX,
+  NA_RY,
+  NA_T,
+  NA_TARGETS,
+  NA_TICKS,
+  NA_W,
+  naAdvance,
+  naBox,
+  naFeedPos,
+  naFeedU,
+  naFlow,
+  naLanePos,
+  naNodeDisc,
+  naNodeNear,
+  naNodeOn,
+  naNoticeU,
+  naPacketPos,
+  naPoint,
+  naPulseU,
+  naReached,
+  naRippleR,
+  naSliceU,
+  naSpikeCount,
+  naStreakPos,
+  naTickCount,
+  naTickLit,
+  naView,
+} from './field/nextassets-geom';
+
 
 /* ============================================================
    Gh0xE9 service deck — "paper instrument" showcase engine
@@ -1720,7 +1756,342 @@ function ambientGround(ctx: CanvasRenderingContext2D, w: number, h: number, t: n
 
 /* ---------------- engine ---------------- */
 
+/* ============================================================
+   NextAssets — the harvest disc. Eight scanner nodes ring one
+   centre. Each node ripples a scan wave over its share of the
+   disc; the targets it lights answer with a streak to the node,
+   and the node sends the result down its lane into the centre,
+   where the assets pile up as a growing ring of ticks. The
+   walkthrough moves through it: nodes online → slices out → the
+   scan → the harvest → risk and operations. Geometry lives in
+   field/nextassets-geom so the WebGL body registers on this ink.
+   ============================================================ */
+function ambientNextAssets(ctx: CanvasRenderingContext2D, w: number, h: number, t: number, acts: Acts, pal: Palette, _ptr: Ptr, safe: Safe) {
+  const clock = naAdvance(t, acts);
+  const online = A(acts, 0);
+  const slicing = A(acts, 1);
+  const scanning = A(acts, 2);
+  const harvest = A(acts, 3);
+  const risk = A(acts, 4);
+  const live = clamp01(online + slicing + scanning + harvest + risk);
+  const reached0 = naReached(acts, 0);
+  const reached2 = naReached(acts, 2);
+  const reached4 = naReached(acts, 4);
+  /* the scan is alive from the stage that starts it; at rest it only stirs */
+  const scanW = Math.max(reached2, (1 - live) * 0.28);
+  const flowW = reached2 * (0.6 + 0.4 * harvest);
+  const on = (n: number) => naNodeOn(reached0, clock[0] ?? 0, n);
+
+  const box = naBox(w, h, safe);
+  naView.w = w;
+  naView.h = h;
+  naView.box = box;
+
+  ctx.save();
+  ctx.translate(box.x, box.y);
+  ctx.scale(box.s, box.s);
+  ctx.textBaseline = 'alphabetic';
+
+  const tiny = (x: number, y: number, text: string, a = 0.6, color = pal.paper, align: CanvasTextAlign = 'left') => {
+    ctx.font = '8px "IBM Plex Mono", monospace';
+    ctx.textAlign = align;
+    ctx.fillStyle = rgba(color, Math.min(1, Math.max(0, a)));
+    ctx.fillText(text, x, y);
+    ctx.textAlign = 'left';
+  };
+  const laneTo = (x: number, y: number, a: number) => {
+    ctx.strokeStyle = rgba(pal.paper, a);
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(NA_CORE.x, NA_CORE.y);
+    ctx.lineTo(x, y);
+    ctx.stroke();
+  };
+
+  /* ---- readouts ---- */
+  let nodesUp = 0;
+  for (let n = 0; n < NA_NODES.length; n++) if (on(n) >= 1) nodesUp++;
+  const ticks = naTickCount(clock[3] ?? 0, reached4);
+  const spikes = risk > 0.02 ? naSpikeCount(clock[4] ?? 0) : 0;
+  const pct = Math.min(99, Math.floor((clock[2] ?? 0) * 9));
+  const dedup = Math.min(9, Math.floor((clock[3] ?? 0) * 1.6));
+  const readout = (x: number, name: string, value: string, a: number, color = pal.paper) => {
+    tiny(x, 12, name, 0.5 * a, pal.fog);
+    label(ctx, pal, x, 30, value, 0.9 * a, color);
+  };
+  readout(40, 'NODES', `${String(nodesUp).padStart(2, '0')} / ${String(NA_NODES.length).padStart(2, '0')}`, 0.4 + 0.6 * Math.max(online, reached0));
+  readout(128, 'TASK #13', `${String(pct).padStart(2, '0')}%`, 0.4 + 0.6 * Math.max(scanning, reached2));
+  readout(224, 'ASSETS', String(12 + (ticks - 12) * 2).padStart(4, '0'), 0.4 + 0.6 * Math.max(harvest, reached4));
+  readout(318, 'DEDUP', `−${String(dedup).padStart(2, '0')}`, harvest, pal.ph);
+  readout(404, 'VULNS', String(spikes).padStart(2, '0'), risk, pal.e9);
+  ctx.strokeStyle = rgba(pal.paper, 0.14);
+  ctx.beginPath();
+  ctx.moveTo(0, 40);
+  ctx.lineTo(NA_W, 40);
+  ctx.stroke();
+
+  /* nothing spills over the readouts or out of the box */
+  ctx.beginPath();
+  /* the clip follows the stretched disc */
+  const padX = (NA_W * (box.kx - 1)) / 2;
+  ctx.rect(-padX, 41, NA_W + 2 * padX, NA_H - 41);
+  ctx.clip();
+
+  /* ---- the disc ---- */
+  ctx.lineWidth = 1;
+  for (const r of [0.34, 0.67, 1]) {
+    ctx.strokeStyle = rgba(pal.paper, r === 1 ? 0.28 : 0.12);
+    ctx.beginPath();
+    ctx.ellipse(NA_CORE.x, NA_CORE.y, naRX() * r, NA_RY * r, 0, 0, TAU);
+    ctx.stroke();
+  }
+  /* the spokes that split the disc into the nodes' shares */
+  ctx.strokeStyle = rgba(pal.paper, 0.07);
+  ctx.beginPath();
+  for (let n = 0; n < NA_NODES.length; n++) {
+    const here = NA_NODES[n]?.a ?? 0;
+    let next = NA_NODES[(n + 1) % NA_NODES.length]?.a ?? 0;
+    if (n + 1 >= NA_NODES.length) next += TAU;
+    const [ex, ey] = naPoint(Math.cos((here + next) / 2), Math.sin((here + next) / 2));
+    ctx.moveTo(NA_CORE.x, NA_CORE.y);
+    ctx.lineTo(ex, ey);
+  }
+  ctx.stroke();
+
+  /* ---- lanes and the far nodes behind the centre ---- */
+  const drawNode = (n: number) => {
+    const up = on(n);
+    const [dx, dy] = naNodeDisc(n);
+    const [x, y] = naPoint(dx, dy);
+    const near = naNodeNear(n);
+    const s = near ? 1 : 0.8;
+    const dim = near ? 1 : 0.72;
+    ctx.fillStyle = rgba(pal.ink, 0.86);
+    ctx.fillRect(x - 7 * s, y - 7 * s, 14 * s, 14 * s);
+    ctx.strokeStyle = rgba(pal.paper, (0.35 + 0.6 * up) * dim);
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(x - 7 * s, y - 7 * s, 14 * s, 14 * s);
+    sq(ctx, x, y, 6 * s, up >= 1 ? pal.ph : pal.fog, 0.45 + 0.55 * up);
+    const load = live > 0.02 ? clamp01(0.15 + 0.3 * online + 0.5 * slicing + 0.6 * scanning + 0.5 * harvest + 0.3 * risk) : 0.12 + 0.06 * Math.sin(t * 1.3 + n);
+    hbar(ctx, pal, x - 20, y + (near ? 16 : -22), 40, load, up >= 1 ? pal.ph : pal.paper, (0.3 + 0.6 * up) * dim);
+    if (near) {
+      tiny(x, y + 34, `NODE-${n + 1}`, (0.45 + 0.5 * up) * dim, pal.paper, 'center');
+      tiny(x, y + 45, NA_NODES[n]?.tag ?? '', 0.5 * dim, pal.fog, 'center');
+    } else {
+      tiny(x, y - 32, NA_NODES[n]?.tag ?? '', 0.5 * dim, pal.fog, 'center');
+      tiny(x, y - 21, `NODE-${n + 1}`, (0.45 + 0.5 * up) * dim, pal.paper, 'center');
+    }
+  };
+
+  for (let n = 0; n < NA_NODES.length; n++) {
+    if (naNodeNear(n)) continue;
+    /* the lane draws outward as its node comes online; at rest it is whole but quiet */
+    laneTo(...naLanePos(n, Math.max(on(n), 1 - live)), (0.1 + 0.14 * on(n)) * 0.72);
+  }
+  for (let n = 0; n < NA_NODES.length; n++) if (!naNodeNear(n)) drawNode(n);
+
+  /* ---- targets: quiet specks, lit as a wave crosses them ---- */
+  for (let i = 0; i < NA_TARGETS; i++) {
+    const [x, y] = naPoint(NA_T.x[i] ?? 0, NA_T.y[i] ?? 0);
+    const open = NA_T.open[i] === 1;
+    const far = (NA_T.y[i] ?? 0) < 0;
+    const flash = scanW > 0.02 ? naFlow(t, i).flash * scanW : 0;
+    sq(ctx, x, y, open ? 2.8 : 1.8, NA_T.vuln[i] === 1 ? pal.e9 : pal.paper, Math.min(1, (open ? 0.5 : 0.22) * (far ? 0.7 : 1) * scanW + flash * (open ? 0.9 : 0.6)));
+  }
+
+  /* ---- the scan waves ---- */
+  for (let n = 0; n < NA_NODES.length; n++) {
+    const r = naRippleR(t, n);
+    if (scanW < 0.02) break;
+    const [x, y] = naPoint(...naNodeDisc(n));
+    ctx.strokeStyle = rgba(n === 5 ? pal.e9 : pal.paper, (1 - r) * (1 - r) * 0.4 * scanW);
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 7]);
+    ctx.beginPath();
+    ctx.ellipse(x, y, naRX() * r, NA_RY * r, 0, 0, TAU);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  /* ---- answers and packets ---- */
+  let land = 0;
+  const drawFlow = (shift: number, weight: number) => {
+    if (weight <= 0.01) return;
+    for (let i = 0; i < NA_TARGETS; i++) {
+      if (NA_T.open[i] !== 1) continue;
+      const f = naFlow(t, i, shift);
+      const n = NA_T.node[i] ?? 0;
+      const color = NA_T.vuln[i] === 1 ? pal.e9 : pal.paper;
+      if (f.arrive >= 0) land += (1 - f.arrive) * weight;
+      if (f.streak >= 0) {
+        /* target → node: a short line with a head */
+        const [tx, ty] = naPoint(NA_T.x[i] ?? 0, NA_T.y[i] ?? 0);
+        const [hx, hy] = naStreakPos(i, f.streak);
+        ctx.strokeStyle = rgba(color, 0.6 * weight);
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(tx, ty);
+        ctx.lineTo(hx, hy);
+        ctx.stroke();
+        sq(ctx, hx, hy, 4, color, 0.9 * weight);
+      }
+      if (f.packet >= 0) {
+        const bow = ((i % 3) - 1) * 0.7;
+        for (let k = 2; k >= 0; k--) {
+          const u = f.packet - k * 0.035;
+          if (u < 0) continue;
+          const [px, py] = naPacketPos(n, u, bow);
+          sq(ctx, px, py, k === 0 ? 5 : 3, k === 0 ? color : pal.fog, weight * (k === 0 ? 0.95 : 0.4 - k * 0.12));
+        }
+        /* every ninth result arrives twice: the twin rides a neighbouring lane and merges */
+        if (i % 9 === 4) {
+          const [px, py] = naPacketPos(n, f.packet, 1.6 * (1 - Math.min(1, f.packet / 0.6)));
+          sq(ctx, px, py, 4, pal.ph, weight * 0.9);
+        }
+      }
+    }
+  };
+  drawFlow(0, flowW);
+  /* the harvest stage runs a second wave half a cycle behind: twice the traffic */
+  drawFlow(0.5, flowW * harvest);
+
+  /* ---- stage: slices run out from the centre to every node ---- */
+  if (slicing > 0.02) {
+    const fade = clamp01(((clock[1] ?? 0) - 0.3) / 0.4) * slicing;
+    for (let n = 0; n < NA_NODES.length; n++) {
+      for (let k = 0; k < 4; k++) {
+        const u = naSliceU(t, n, k);
+        for (let j = 0; j < 3; j++) {
+          const uu = u - j * 0.04;
+          if (uu < 0) continue;
+          const [px, py] = naLanePos(n, uu);
+          sq(ctx, px, py, j === 0 ? 5 : 3, j === 0 ? pal.paper : pal.fog, fade * (j === 0 ? 0.95 : 0.4 - j * 0.12));
+        }
+      }
+    }
+  }
+
+  /* ---- stage: heartbeats, node → centre ---- */
+  if (online > 0.02) {
+    for (let n = 0; n < NA_NODES.length; n++) {
+      const [px, py] = naLanePos(n, naPulseU(t, n));
+      sq(ctx, px, py, 4, pal.ph, online * 0.8 * on(n));
+    }
+  }
+
+  /* ---- the centre ---- */
+  const cx = NA_CORE.x;
+  const cy = NA_CORE.y;
+  const pulse = Math.min(1, land * 0.5);
+  ctx.fillStyle = rgba(pal.paper, 0.05 + pulse * 0.14);
+  ctx.beginPath();
+  ctx.arc(cx, cy, 30 + pulse * 8, 0, TAU);
+  ctx.fill();
+  ring(ctx, cx, cy, 16, pal.paper, 0.6 + pulse * 0.4);
+  ctx.fillStyle = rgba(pal.paper, 0.95);
+  ctx.beginPath();
+  ctx.arc(cx, cy, 4.5, 0, TAU);
+  ctx.fill();
+  /* the ring of assets: a seed of ticks, filling as results land */
+  ctx.lineWidth = 1.4;
+  for (let k = 0; k < NA_TICKS; k++) {
+    const an = (k / NA_TICKS) * TAU - Math.PI / 2;
+    const lit = naTickLit(k, ticks);
+    ctx.strokeStyle = rgba(pal.paper, lit ? 0.85 : 0.14);
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(an) * (lit ? 37 : 40), cy + Math.sin(an) * (lit ? 37 : 40));
+    ctx.lineTo(cx + Math.cos(an) * (lit ? 44 : 42), cy + Math.sin(an) * (lit ? 44 : 42));
+    ctx.stroke();
+  }
+  /* a slow guard ring turning the other way */
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(-t * 0.25);
+  ctx.setLineDash([2, 9]);
+  ring(ctx, 0, 0, 52, pal.paper, 0.42);
+  ctx.setLineDash([]);
+  ctx.restore();
+  /* risk packets raise spikes on the centre */
+  for (let k = 0; k < spikes; k++) {
+    const an = (k / 10) * TAU - Math.PI / 2 + 0.31;
+    ctx.strokeStyle = rgba(pal.e9, 0.9);
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(an) * 56, cy + Math.sin(an) * 56);
+    ctx.lineTo(cx + Math.cos(an) * 66, cy + Math.sin(an) * 66);
+    ctx.stroke();
+  }
+  tiny(cx, cy + 66, 'ASSET CENTER', 0.5 * Math.max(harvest, reached4, 0.4), pal.fog, 'center');
+
+  /* ---- the near nodes, in front ---- */
+  for (let n = 0; n < NA_NODES.length; n++) {
+    if (!naNodeNear(n)) continue;
+    laneTo(...naLanePos(n, Math.max(on(n), 1 - live)), 0.1 + 0.14 * on(n));
+  }
+  for (let n = 0; n < NA_NODES.length; n++) if (naNodeNear(n)) drawNode(n);
+
+  /* ---- stage: risk and operations ---- */
+  if (risk > 0.02) {
+    /* passive mapping: three sources outside the disc feed the nodes */
+    for (let k = 0; k < NA_FEEDS.length; k++) {
+      const feed = NA_FEEDS[k];
+      if (!feed) continue;
+      tiny(naFeedX() - 10, feed.y + 3, feed.name, 0.85 * risk, pal.ph, 'right');
+      ctx.fillStyle = rgba(pal.ph, 0.7 * risk);
+      ctx.fillRect(naFeedX() - 2, feed.y - 7, 2, 14);
+      for (let j = 0; j < 3; j++) {
+        const [px, py] = naFeedPos(k, naFeedU(t, k) - j * 0.04);
+        sq(ctx, px, py, j === 0 ? 5 : 3, j === 0 ? pal.ph : pal.fog, risk * (j === 0 ? 0.95 : 0.4 - j * 0.12));
+      }
+    }
+    /* notices go back out along the lanes */
+    for (let n = 0; n < NA_NODES.length; n++) {
+      const [px, py] = naLanePos(n, naNoticeU(t, n));
+      sq(ctx, px, py, 4, pal.ph, risk * 0.9);
+    }
+  }
+
+  ctx.restore();
+
+  /* ---- captions under the disc, one per stage ---- */
+  ctx.save();
+  ctx.translate(box.x, box.y);
+  ctx.scale(box.s, box.s);
+  ctx.textBaseline = 'alphabetic';
+  const caption = (text: string, a: number, color = pal.fog) => tiny(0, NA_H - 50, text, a, color);
+  if (online > 0.02) caption('CLOUD DISPATCH · NODES REGISTER OVER NATS · HEARTBEAT 30S', 0.7 * online);
+  if (slicing > 0.02) caption('10.0.4.0/24 → 24 SLICES · ROUND-ROBIN TO EVERY NODE', 0.7 * slicing);
+  if (scanning > 0.02) {
+    const logs = ['node-2 · 10.0.4.12:443 open · https', 'node-5 · 22/tcp ssh · fscan weak-pw', 'node-7 · 10.0.7.3:53 open · domain', 'node-1 · 3306/mysql · fingerprint matched', 'node-3 · 104.21.53.235:8443 open · https'];
+    const li = Math.floor((clock[2] ?? 0) * 2.2) % logs.length;
+    tiny(0, NA_H - 50, logs[li] ?? '', 0.7 * scanning, li === 1 || li === 3 ? pal.e9 : pal.fog);
+    hbar(ctx, pal, 0, NA_H - 42, 120, pct / 100, pal.paper, 0.5 * scanning);
+  }
+  if (harvest > 0.02) {
+    caption('AGGREGATED BY HASH · DEDUPLICATED ACROSS TASKS', 0.7 * harvest);
+    tiny(NA_W, NA_H - 50, 'DSL · ip="104.21.*"', 0.6 * harvest, pal.paper, 'right');
+  }
+  if (risk > 0.02) {
+    /* the schedule */
+    const sx = 16;
+    const sy = NA_H - 56;
+    ring(ctx, sx, sy, 14, pal.paper, 0.5 * risk);
+    const hand = t * 0.9;
+    ctx.strokeStyle = rgba(pal.e9, 0.9 * risk);
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.lineTo(sx + Math.cos(hand) * 11, sy + Math.sin(hand) * 11);
+    ctx.stroke();
+    tiny(sx + 24, sy - 2, 'CRON 0 3 * * * · DIFF +2 −1', 0.65 * risk, pal.fog);
+    tiny(sx + 24, sy + 12, '> SCAN GH0XE9.TOP → TASK #13 · MCP /mcp', 0.75 * risk, pal.ph);
+    tiny(NA_W, NA_H - 50, 'DINGTALK · FEISHU · WECOM', 0.6 * risk, pal.fog, 'right');
+  }
+  ctx.restore();
+}
+
 export function initShowcase() {
+
   const root = document.querySelector<HTMLElement>('[data-deck]');
   if (!root) return;
   if (root.dataset.bound === '1') return;
@@ -1735,6 +2106,7 @@ export function initShowcase() {
   const counterCur = root.querySelector<HTMLElement>('[data-counter-cur]');
   const counterName = root.querySelector<HTMLElement>('[data-counter-name]');
   const progressBar = root.querySelector<HTMLElement>('[data-progress]');
+  const segs = [...root.querySelectorAll<HTMLElement>('[data-segs] i')];
   const jmp = root.querySelector<HTMLElement>('[data-jmp]');
   const jmpText = root.querySelector<HTMLElement>('[data-jmp-text]');
   const playBtn = root.querySelector<HTMLButtonElement>('[data-play]');
@@ -1750,6 +2122,21 @@ export function initShowcase() {
 
   const mode = (root.dataset.mode ?? 'loop') as FieldMode;
   const n = scenes.length;
+
+  /* the WebGL body under the 2D readout: same clock, same stage activations */
+  const glCanvas = root.querySelector<HTMLCanvasElement>('[data-dk-gl]');
+  let deckField: DeckField | null = null;
+  let fieldGone = false;
+  if (glCanvas) {
+    void attachDeckField(root, glCanvas, mode)
+      .then((f) => {
+        if (fieldGone) f.dispose();
+        else deckField = f;
+      })
+      .catch(() => {
+        /* no WebGL: the instrument carries the scene alone */
+      });
+  }
 
   /* stage activations: which business stage is on screen drives
      what the instrument does */
@@ -1821,6 +2208,16 @@ export function initShowcase() {
       el.setAttribute('aria-hidden', Math.abs(d) < 0.5 ? 'false' : 'true');
     }
     if (progressBar) progressBar.style.transform = `scaleX(${n > 1 ? pos / (n - 1) : 0})`;
+    /* segmented pager: bars before the round position are past (solid),
+       the current bar fills by the fraction travelled since the
+       previous scene, later bars stay dim */
+    const on = Math.round(pos);
+    for (let i = 0; i < segs.length; i++) {
+      const seg = segs[i];
+      seg.classList.toggle('is-past', i < on);
+      seg.classList.toggle('is-on', i === on);
+      if (i === on) seg.style.setProperty('--p', String(clamp01(pos - (on - 1))));
+    }
     if (smx || smy) {
       stage.style.transform = `rotateY(${smx * 1.6}deg) rotateX(${-smy * 1.2}deg)`;
     }
@@ -2049,6 +2446,7 @@ export function initShowcase() {
         py: spy - oy,
       };
       const safe = measureSafe(root, bg, w, h);
+      deckField?.sync({ time, acts, w, h, ox, oy });
       ctx.clearRect(0, 0, w, h);
       ctx.save();
       ctx.translate(ox, oy);
@@ -2070,6 +2468,9 @@ export function initShowcase() {
           break;
         case 'ground':
           ambientGround(ctx, w, h, time, acts, pal, ptr, safe);
+          break;
+        case 'nextassets':
+          ambientNextAssets(ctx, w, h, time, acts, pal, ptr, safe);
           break;
       }
       ctx.restore();
@@ -2097,6 +2498,9 @@ export function initShowcase() {
   const teardown = () => {
     dead = true;
     cancelAnimationFrame(raf);
+    fieldGone = true;
+    deckField?.dispose();
+    deckField = null;
     themeObs.disconnect();
     ro.disconnect();
     window.removeEventListener('wheel', onWheel);

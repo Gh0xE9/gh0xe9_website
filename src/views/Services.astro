@@ -1,5 +1,6 @@
 ---
 import Base from '../layouts/Base.astro';
+import HeroChrome from '../components/HeroChrome.astro';
 import { links } from '../lib/site';
 import { localizeHref, type Locale } from '../lib/i18n';
 import { t } from '../lib/messages';
@@ -10,16 +11,45 @@ interface Props {
 
 const { locale } = Astro.props;
 const copy = t(locale);
+const [l1a, l1b, l1c] = copy.services.heroL1;
+const [l2a, l2b, l2c] = copy.services.heroL2;
 ---
 
 <Base locale={locale} title={copy.services.title} description={copy.services.description} route="/SERVICES">
-  <header class="page-hero">
-    <p class="kicker">{copy.services.kicker}</p>
-    <h1>{copy.services.title}</h1>
-    {copy.services.intro ? <p>{copy.services.intro}</p> : null}
-  </header>
+  <section
+    class="hx hx--services"
+    data-hero="services"
+    data-chapter={copy.services.title}
+  >
+    <canvas class="hx-gl" data-hero-gl aria-hidden="true"></canvas>
+    <canvas class="hx-hud" data-hero-hud aria-hidden="true"></canvas>
+    <HeroChrome count={2} hint={copy.hero.hint} brand={`GH0XE9 / ${copy.services.kicker}`} />
 
-  <section class="section">
+    <div class="hx-body">
+      <div class="hx-copy">
+        <p class="hx-kicker" data-reveal style="--i: 0">{copy.services.title}</p>
+        <h1 class="hx-title" data-reveal style="--i: 1">
+          <span class="visually-hidden">{copy.services.title} — </span>
+          <span class="hx-title__line">{l1a}<em class="hx-acc">{l1b}</em>{l1c}</span>
+          <span class="hx-title__line">{l2a}<em class="hx-acc">{l2b}</em>{l2c}</span>
+        </h1>
+        <nav class="hx-chips" data-reveal style="--i: 2" aria-label={copy.services.title}>
+          {
+            copy.services.items.map((item, i) => (
+              <a class="hx-chip" href={localizeHref(locale, `/services/${item.no}/`)} data-station={i} data-name={item.title}>
+                <b class="hx-chip__no">{item.no}</b>
+                {item.title}
+                <span class="hx-chip__arr" aria-hidden="true">→</span>
+              </a>
+            ))
+          }
+        </nav>
+      </div>
+      <div class="hx-stage" data-hero-stage></div>
+    </div>
+  </section>
+
+  <section class="section" data-chapter={copy.hero.index}>
     <div class="wrap">
       <ul class="index-list">
         {

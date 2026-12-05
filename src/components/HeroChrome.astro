@@ -1,0 +1,64 @@
+---
+/* Shared chrome for the hero stages: viewfinder corners, the offset
+   ruler on the right edge, and the bottom row — chapter pager on the
+   left, the scroll hint on the right. */
+import '../styles/hero.css';
+
+interface Props {
+  /** how many chapters the page has (the hero is the first) */
+  count: number;
+  hint: string;
+  /** top row: brand tag and the instruction line under it */
+  brand?: string;
+  asm?: boolean;
+}
+
+const { count, hint, brand = 'GH0XE9 / GHOST IN THE BYTES', asm = true } = Astro.props;
+---
+
+<div class="hx-frame" aria-hidden="true">
+  <i class="hx-corner hx-corner--tl"></i>
+  <i class="hx-corner hx-corner--tr"></i>
+  <i class="hx-corner hx-corner--bl"></i>
+  <i class="hx-corner hx-corner--br"></i>
+  <div class="hx-ruler">
+    <span class="hx-ruler__cap">0x0000</span>
+    <span class="hx-ruler__mark"><b data-ruler-label>0x0000</b></span>
+    <span class="hx-ruler__cap hx-ruler__cap--end">0xFFFF</span>
+  </div>
+</div>
+
+<div class="hx-top">
+  <p class="hx-kicker">{brand}</p>
+  {
+    asm && (
+      <p class="hx-asm" aria-hidden="true">
+        00401000 <b>E9</b> 1A 00 00 00<span class="hx-asm__op">jmp +0x1A</span>
+      </p>
+    )
+  }
+</div>
+
+<footer class="hx-foot">
+  <p class="hx-pager" data-pager>
+    <b data-pager-cur>0x0000</b>
+    <span class="hx-pager__name" data-pager-name></span>
+    <span class="hx-track" data-segs>
+      {Array.from({ length: count }).map(() => (
+        <i></i>
+      ))}
+    </span>
+  </p>
+  <p class="hx-hint" aria-hidden="true">
+    {hint}
+    <span class="hx-hint__key">↓</span>
+  </p>
+</footer>
+
+<script>
+  import { disposeHeroes, initHeroes } from '../lib/hero';
+
+  initHeroes();
+  document.addEventListener('astro:page-load', initHeroes);
+  document.addEventListener('astro:before-swap', disposeHeroes);
+</script>

@@ -32,6 +32,7 @@ const nextService = copy.services.items.find((item) => item.no === nextNo);
   serviceHero
 >
   <div class="dk" data-deck data-mode={mode} data-scene="boot">
+    <canvas class="dk-gl" data-dk-gl aria-hidden="true"></canvas>
     <canvas class="dk-bg" data-bg aria-hidden="true"></canvas>
     <div class="dk-scan" aria-hidden="true"></div>
     <div class="dk-grain" aria-hidden="true"></div>
@@ -108,12 +109,23 @@ const nextService = copy.services.items.find((item) => item.no === nextNo);
     </div>
 
     <div class="dk-chrome">
-      <p class="dk-counter" aria-hidden="true">
-        <b data-counter-cur>01</b>
-        <span>{ui.sceneOf}{String(deck.scenes.length).padStart(2, '0')}</span>
-        <em data-counter-name>{deck.scenes[0].name}</em>
-      </p>
+      <div class="dk-pager" aria-hidden="true">
+        <p class="dk-pager__count">
+          <b data-counter-cur>01</b>
+          <span>{ui.sceneOf}{String(deck.scenes.length).padStart(2, '0')}</span>
+        </p>
+        <em class="dk-pager__name" data-counter-name>{deck.scenes[0].name}</em>
+        <div class="dk-segs" data-segs>
+          {deck.scenes.map(() => (
+            <i />
+          ))}
+        </div>
+      </div>
       <div class="dk-actions">
+        <p class="dk-hint" data-hint aria-hidden="true">
+          <span class="dk-hint__key">↓</span>
+          {ui.scrollHint}
+        </p>
         <button
           type="button"
           class="dk-play"
@@ -138,10 +150,9 @@ const nextService = copy.services.items.find((item) => item.no === nextNo);
             aria-label={`${String(i + 1).padStart(2, '0')} ${scene.name}`}
             aria-current={i === 0 ? 'true' : undefined}
           >
-            <span class="dk-rail__name">
-              {String(i + 1).padStart(2, '0')} {scene.name}
-            </span>
-            <span class="dk-rail__dot" aria-hidden="true" />
+            <span class="dk-rail__name">{scene.name}</span>
+            <span class="dk-rail__idx">{String(i + 1).padStart(2, '0')}</span>
+            <span class="dk-rail__tick" aria-hidden="true" />
           </button>
         ))
       }
@@ -151,11 +162,6 @@ const nextService = copy.services.items.find((item) => item.no === nextNo);
       <span class="dk-jmp__bar"></span>
       <span class="dk-jmp__text" data-jmp-text></span>
     </div>
-
-    <p class="dk-hint" data-hint aria-hidden="true">
-      <span class="dk-hint__key">↓</span>
-      {ui.scrollHint}
-    </p>
   </div>
 </Base>
 

@@ -1,10 +1,12 @@
 ---
 import Base from '../layouts/Base.astro';
+import HeroChrome from '../components/HeroChrome.astro';
+import Wordmark from '../components/Wordmark.astro';
 import { links, toolRepoHrefs } from '../lib/site';
 import { formatDate, localizeHref, type Locale } from '../lib/i18n';
 import { t } from '../lib/messages';
+import { showcasePath } from '../lib/product-deck';
 import { articleSlug, getPublishedArticles } from '../lib/articles';
-import Wordmark from '../components/Wordmark.astro';
 
 interface Props {
   locale: Locale;
@@ -13,47 +15,100 @@ interface Props {
 const { locale } = Astro.props;
 const copy = t(locale);
 const latest = (await getPublishedArticles(locale)).slice(0, 4);
-const repoHrefs = toolRepoHrefs;
+const paths: Record<string, string> = { about: '/about/', services: '/services/', tools: '/tools/' };
+const entries = (['about', 'services', 'tools'] as const).map((id) => ({
+  label: copy.nav[id].label,
+  sub: copy.nav[id].sub,
+  href: paths[id] ?? '/',
+}));
 ---
 
 <Base locale={locale} route="/HOME">
-  <section class="hero">
-    <div class="hero__meta">
-      <span><b>0xE9</b> · x86 near jmp</span>
-      <span>{copy.motto}</span>
-    </div>
-    <h1 class="hero__mark">
-      <span class="visually-hidden">Gh0xE9</span>
-      <Wordmark class="wm--hero" glitch />
-    </h1>
-    <p class="hero__tag">Ghost In The Bytes</p>
-    <div class="hero__grid">
-      <div class="hero__copy">
-        <p class="lede">
-          <strong>{copy.motto}</strong>
-          {copy.home.lede ? ` ${copy.home.lede}` : null}
-        </p>
-        <div class="actions">
-          <a class="btn btn--solid" href={localizeHref(locale, '/articles/')}>
-            {copy.home.readArticles} <span class="arrow" aria-hidden="true">→</span>
-          </a>
-          <a class="btn" href={localizeHref(locale, '/about/')}>
-            {copy.home.meetTeam} <span class="arrow" aria-hidden="true">→</span>
-          </a>
+  <section
+    class="hx hx--home"
+    data-hero="home"
+    data-chapter={copy.hero.entry}
+  >
+    <canvas class="hx-gl" data-hero-gl aria-hidden="true"></canvas>
+    <canvas class="hx-hud" data-hero-hud aria-hidden="true"></canvas>
+    <HeroChrome count={4} hint={copy.hero.hint} />
+
+    <div class="hx-body">
+      <div class="hx-main">
+        <div class="hx-stage" data-hero-stage>
+          <img class="hx-mark" src="/brand/gh0xe9-eagle.png" width="458" height="512" alt="" decoding="async" />
         </div>
+        <h1 class="hx-word" data-reveal style="--i: 1">
+          <span class="visually-hidden">Gh0xE9 — Ghost In The Bytes</span>
+          <Wordmark class="wm--hero" glitch />
+        </h1>
+        <p class="hx-tag" data-reveal style="--i: 2">
+          <span data-decode>GHOST IN THE BYTES</span>
+        </p>
+        <p class="hx-title hx-title--sm" data-reveal style="--i: 3">
+          {copy.mottoLead}<em class="hx-acc">{copy.mottoAcc}</em>
+        </p>
+        <nav class="hx-chips" data-reveal style="--i: 4" aria-label={copy.navAria}>
+          {
+            entries.map((item, i) => (
+              <a class="hx-chip" href={localizeHref(locale, item.href)}>
+                <b class="hx-chip__no">{String(i + 1).padStart(2, '0')}</b>
+                {item.label}
+                <small>{item.sub}</small>
+                <span class="hx-chip__arr" aria-hidden="true">↗</span>
+              </a>
+            ))
+          }
+          <a class="hx-chip" href={links.github} rel="noopener">
+            <b class="hx-chip__no">04</b>
+            GitHub<small>{copy.hero.org}</small><span class="hx-chip__arr" aria-hidden="true">↗</span>
+          </a>
+        </nav>
       </div>
-      <pre class="disasm" aria-hidden="true">
-<span class="cmt">; Ghost In The Bytes</span>
-00401000  <span class="op">E9</span> <span class="imm">1A 00 00 00</span>      jmp  +0x1A
-00401005  47 68 6F 73 74      <span class="cmt">; "Ghost"</span>
-0040100A  20 49 6E 20 54      <span class="cmt">; " In T"</span>
-0040100F  68 65 20 42 79      <span class="cmt">; "he By"</span>
-00401014  74 65 73            <span class="cmt">; "tes"</span>
-      </pre>
+
+      <aside class="hx-feed" aria-labelledby="hx-feed-title" data-reveal style="--i: 3">
+        <header class="hx-feed__head">
+          <p class="hx-kicker" id="hx-feed-title">{copy.home.latestTitle}</p>
+          <span class="hx-feed__count">{String(latest.length).padStart(2, '0')}</span>
+        </header>
+        {
+          latest.length > 0 ? (
+            <ol class="hx-feed__list">
+              {latest.map((post, i) => (
+                <li>
+                  <a href={localizeHref(locale, `/articles/${articleSlug(post)}/`)} data-reveal style={`--i: ${4 + i}`}>
+                    <span class="hx-feed__no">{String(i + 1).padStart(2, '0')}</span>
+                    <span class="hx-feed__body">
+                      <time datetime={post.data.pubDate.toISOString()}>{formatDate(post.data.pubDate, locale)}</time>
+                      <span class="hx-feed__title">{post.data.title}</span>
+                      {post.data.tags.length > 0 && (
+                        <span class="hx-feed__tags">
+                          {post.data.tags.slice(0, 2).map((tag) => (
+                            <span>{tag}</span>
+                          ))}
+                        </span>
+                      )}
+                    </span>
+                    <span class="hx-feed__arr" aria-hidden="true">→</span>
+                  </a>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p class="note" style="margin: 0; padding: 1rem 1.1rem;">{copy.home.noArticles}</p>
+          )
+        }
+        <footer class="hx-feed__foot">
+          <a href={localizeHref(locale, '/articles/')}>
+            {copy.home.allArticles} <span aria-hidden="true">→</span>
+          </a>
+          <a href={localizeHref(locale, '/rss.xml')}>RSS</a>
+        </footer>
+      </aside>
     </div>
   </section>
 
-  <section class="section">
+  <section class="section" data-chapter={copy.home.servicesTitle}>
     <div class="wrap">
       <div class="section__head">
         <div>
@@ -71,7 +126,7 @@ const repoHrefs = toolRepoHrefs;
     </div>
   </section>
 
-  <section class="section">
+  <section class="section" data-chapter={copy.home.toolsTitle}>
     <div class="wrap">
       <div class="section__head">
         <div>
@@ -83,7 +138,9 @@ const repoHrefs = toolRepoHrefs;
       <ul class="index-list">
         {
           copy.tools.items.slice(0, 4).map((item, i) => {
-            const href = repoHrefs[item.id];
+            /* a product with a walkthrough opens on it rather than on its repository */
+            const demo = showcasePath(item.id);
+            const href = demo ? localizeHref(locale, demo) : toolRepoHrefs[item.id];
             const kind =
               item.kind === 'github'
                 ? copy.tools.githubKind
@@ -123,7 +180,7 @@ const repoHrefs = toolRepoHrefs;
     </div>
   </section>
 
-  <section class="section">
+  <section class="section" data-chapter={copy.home.articlesTitle}>
     <div class="wrap">
       <div class="section__head">
         <div>

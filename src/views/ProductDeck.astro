@@ -1,0 +1,174 @@
+---
+import Base from '../layouts/Base.astro';
+import { localizeHref, type Locale } from '../lib/i18n';
+import { t } from '../lib/messages';
+import { getProductDeck } from '../lib/product-deck';
+import { links, toolRepoHrefs } from '../lib/site';
+import { articleSlug, getPublishedArticles } from '../lib/articles';
+import '../styles/showcase.css';
+
+/* A product's walkthrough, played by the same deck engine as the
+   services. The instrument acts out the product's real flow. */
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const copy = t(locale);
+const deck = getProductDeck(locale);
+const ui = deck.ui;
+const menu = copy.tools.menu;
+/* the Lite walkthrough on this site, if it has been published in this language */
+const guide = (await getPublishedArticles(locale)).find(
+  (post) => /lite/i.test(post.data.title) && post.data.tags.some((tag) => /nextassets/i.test(tag)),
+);
+
+const outro: Array<{ idx: string; name: string; href: string; external?: boolean }> = [
+  { idx: '↩', name: ui.back, href: localizeHref(locale, '/tools/') },
+  { idx: '↗', name: menu.docs, href: links.nextassetsDocs, external: true },
+  { idx: '↗', name: 'GitHub', href: toolRepoHrefs.nextassets ?? links.github, external: true },
+];
+if (guide) outro.push({ idx: '→', name: menu.guide, href: localizeHref(locale, `/articles/${articleSlug(guide)}/`) });
+outro.push({ idx: '@', name: copy.nav.contact.label, href: localizeHref(locale, '/contact/') });
+---
+
+<Base
+  locale={locale}
+  title={`${deck.name} — ${copy.tools.title}`}
+  description={deck.scenes[1]?.body ?? deck.name}
+  route="/PRODUCTS/NEXTASSETS"
+  serviceHero
+>
+  <div class="dk" data-deck data-mode={deck.mode} data-scene="boot">
+    <canvas class="dk-gl" data-dk-gl aria-hidden="true"></canvas>
+    <canvas class="dk-bg" data-bg aria-hidden="true"></canvas>
+    <div class="dk-scan" aria-hidden="true"></div>
+    <div class="dk-grain" aria-hidden="true"></div>
+    <div class="dk-frame" aria-hidden="true"></div>
+    <div class="dk-progress" aria-hidden="true"><i data-progress></i></div>
+
+    <div class="dk-stage" data-stage>
+      {
+        deck.scenes.map((scene, i) => (
+          <section class="dk-scene" data-kind={scene.kind} data-name={scene.name}>
+            <div class="dk-scene__inner">
+              <p class="dk-kicker">
+                {scene.kind === 'stage'
+                  ? `STAGE ${String(scene.stageNo).padStart(2, '0')} / ${String(scene.stageCount).padStart(2, '0')} — ${scene.kicker}`
+                  : scene.kicker}
+              </p>
+              {i === 0 ? (
+                <h1 class="dk-title">
+                  <img class="dk-logo" src="/brand/nextassets/logo.png" width="1400" height="245" alt={scene.title} decoding="async" />
+                </h1>
+              ) : (
+                <h2 class="dk-title">{scene.title}</h2>
+              )}
+
+              {scene.kind === 'boot' && (
+                <p class="dk-addr" aria-hidden="true">
+                  0xE9::PRODUCTS/NEXTASSETS
+                </p>
+              )}
+
+              {scene.body && <p class="dk-body">{scene.body}</p>}
+
+              {scene.lines && (
+                <ul class="dk-lines">
+                  {scene.lines.map((line) => (
+                    <li>{line}</li>
+                  ))}
+                </ul>
+              )}
+
+              {scene.kind === 'outro' && (
+                <nav class="dk-outro" aria-label={deck.name}>
+                  {outro.map((row) => (
+                    <a class="dk-outro__row" href={row.href} rel={row.external ? 'noopener' : undefined}>
+                      <span class="dk-outro__idx">{row.idx}</span>
+                      <span class="dk-outro__name">{row.name}</span>
+                    </a>
+                  ))}
+                </nav>
+              )}
+            </div>
+            {scene.kind === 'boot' && <p class="dk-no" aria-hidden="true">NA</p>}
+            {scene.kind === 'stage' && (
+              <p class="dk-stage-no" aria-hidden="true">
+                {String(scene.stageNo).padStart(2, '0')}
+                <span>/{String(scene.stageCount).padStart(2, '0')}</span>
+              </p>
+            )}
+          </section>
+        ))
+      }
+    </div>
+
+    <div class="dk-chrome">
+      <div class="dk-pager" aria-hidden="true">
+        <p class="dk-pager__count">
+          <b data-counter-cur>01</b>
+          <span>
+            {ui.sceneOf}
+            {String(deck.scenes.length).padStart(2, '0')}
+          </span>
+        </p>
+        <em class="dk-pager__name" data-counter-name>
+          {deck.scenes[0]?.name ?? ''}
+        </em>
+        <div class="dk-segs" data-segs>
+          {deck.scenes.map(() => (
+            <i />
+          ))}
+        </div>
+      </div>
+      <div class="dk-actions">
+        <p class="dk-hint" data-hint aria-hidden="true">
+          <span class="dk-hint__key">↓</span>
+          {ui.scrollHint}
+        </p>
+        <button
+          type="button"
+          class="dk-play"
+          data-play
+          data-play-label={ui.play}
+          data-pause-label={ui.pause}
+          aria-pressed="false"
+        >
+          <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.5v9l7-4.5z" /></svg>
+          <span>{ui.play}</span>
+        </button>
+        <a class="dk-exit" href={localizeHref(locale, '/tools/')} aria-label={ui.back}>✕</a>
+      </div>
+    </div>
+
+    <nav class="dk-rail" data-rail aria-label={deck.name}>
+      {
+        deck.scenes.map((scene, i) => (
+          <button
+            type="button"
+            data-goto={i}
+            aria-label={`${String(i + 1).padStart(2, '0')} ${scene.name}`}
+            aria-current={i === 0 ? 'true' : undefined}
+          >
+            <span class="dk-rail__name">{scene.name}</span>
+            <span class="dk-rail__idx">{String(i + 1).padStart(2, '0')}</span>
+            <span class="dk-rail__tick" aria-hidden="true" />
+          </button>
+        ))
+      }
+    </nav>
+
+    <div class="dk-jmp" data-jmp aria-hidden="true">
+      <span class="dk-jmp__bar"></span>
+      <span class="dk-jmp__text" data-jmp-text></span>
+    </div>
+  </div>
+</Base>
+
+<script>
+  import { initShowcase } from '../lib/showcase-engine';
+
+  initShowcase();
+  document.addEventListener('astro:page-load', initShowcase);
+</script>

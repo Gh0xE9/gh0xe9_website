@@ -2,7 +2,7 @@ import type { Locale } from './i18n';
 
 export const serviceNos = ['01', '02', '03', '04', '05', '06'] as const;
 export type ServiceNo = (typeof serviceNos)[number];
-export type FieldMode = 'loop' | 'timeline' | 'corridor' | 'signals' | 'protocol' | 'ground';
+export type FieldMode = 'loop' | 'timeline' | 'corridor' | 'signals' | 'protocol' | 'ground' | 'nextassets';
 
 export type ServiceScene = {
   no: ServiceNo;

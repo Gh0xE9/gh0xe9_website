@@ -20,6 +20,7 @@ export const links = {
     openArtex: 'https://github.com/Gh0xE9/open_artex',
     helloWriteup: 'https://github.com/Gh0xE9/hello-writeup',
   },
+  nextassetsDocs: 'https://na-doc.gh0xe9.top',
   email: 'contact@gh0xe9.top',
   wechat: {
     name: 'Gh0xE9',

@@ -1,9 +1,10 @@
 ---
 import Base from '../layouts/Base.astro';
-import type { Locale } from '../lib/i18n';
-import { t } from '../lib/messages';
+import HeroChrome from '../components/HeroChrome.astro';
 import Wordmark from '../components/Wordmark.astro';
-import EagleMark from '../components/EagleMark.astro';
+import { links } from '../lib/site';
+import { localizeHref, type Locale } from '../lib/i18n';
+import { t } from '../lib/messages';
 
 interface Props {
   locale: Locale;
@@ -11,20 +12,54 @@ interface Props {
 
 const { locale } = Astro.props;
 const copy = t(locale);
+const [l1a, l1b, l1c] = copy.about.heroL1;
+const [l2a, l2b, l2c] = copy.about.heroL2;
 ---
 
 <Base locale={locale} title={copy.about.title} description={copy.about.description} route="/ABOUT">
-  <header class="page-hero">
-    <p class="kicker">{copy.about.kicker}</p>
-    <h1>{copy.about.title}</h1>
-    <p>{copy.about.intro}</p>
-  </header>
+  <section
+    class="hx hx--about"
+    data-hero="about"
+    data-chapter={copy.about.title}
+  >
+    <canvas class="hx-gl" data-hero-gl aria-hidden="true"></canvas>
+    <canvas class="hx-hud" data-hero-hud aria-hidden="true"></canvas>
+    <HeroChrome count={2} hint={copy.hero.hint} brand={`GH0XE9 / ${copy.about.kicker}`} />
 
-  <section class="section">
+    <div class="hx-body">
+      <div class="hx-copy">
+        <p class="hx-kicker" data-reveal style="--i: 0">{copy.about.identityKicker}</p>
+        <h1 class="hx-title" data-reveal style="--i: 1">
+          <span class="visually-hidden">{copy.about.title} — </span>
+          <span class="hx-title__line">{l1a}<em class="hx-acc">{l1b}</em>{l1c}</span>
+          <span class="hx-title__line">{l2a}<em class="hx-acc">{l2b}</em>{l2c}</span>
+        </h1>
+        <p class="hx-lede" data-reveal style="--i: 2">{copy.about.intro}</p>
+        <nav class="hx-chips" data-reveal style="--i: 3" aria-label={copy.footerLinksAria}>
+          <a class="hx-chip" href={links.github} rel="noopener">
+            <b class="hx-chip__no">01</b>
+            GitHub<small>{copy.hero.org}</small><span class="hx-chip__arr" aria-hidden="true">↗</span>
+          </a>
+          <a class="hx-chip" href={links.official} rel="noopener">
+            <b class="hx-chip__no">02</b>
+            {copy.officialLink}<span class="hx-chip__arr" aria-hidden="true">↗</span>
+          </a>
+          <a class="hx-chip" href={localizeHref(locale, '/contact/')}>
+            <b class="hx-chip__no">03</b>
+            {copy.nav.contact.label}<small>{copy.nav.contact.sub}</small><span class="hx-chip__arr" aria-hidden="true">→</span>
+          </a>
+        </nav>
+      </div>
+      <div class="hx-stage" data-hero-stage>
+        <img class="hx-mark" src="/brand/gh0xe9-eagle.png" width="458" height="512" alt="" decoding="async" />
+      </div>
+    </div>
+  </section>
+
+  <section class="section" data-chapter={copy.about.identityKicker}>
     <div class="wrap split">
       <div>
         <p class="kicker">{copy.about.identityKicker}</p>
-        <EagleMark class="eagle--about" />
         <Wordmark class="wm--about" />
         <h2 class="section__title" style="font-size: clamp(2rem, 5vw, 3.4rem);">{copy.about.identityTitle}</h2>
       </div>

@@ -1,8 +1,9 @@
 ---
 import Base from '../layouts/Base.astro';
 import { links, toolRepoHrefs } from '../lib/site';
-import type { Locale } from '../lib/i18n';
+import { localizeHref, type Locale } from '../lib/i18n';
 import { t } from '../lib/messages';
+import { showcasePath } from '../lib/product-deck';
 
 interface Props {
   locale: Locale;
@@ -25,7 +26,9 @@ const repoHrefs = toolRepoHrefs;
       <ul class="index-list">
         {
           copy.tools.items.map((item, i) => {
-            const href = repoHrefs[item.id];
+            /* a product with a walkthrough opens on it rather than on its repository */
+            const demo = showcasePath(item.id);
+            const href = demo ? localizeHref(locale, demo) : repoHrefs[item.id];
             const kind =
               item.kind === 'github'
                 ? copy.tools.githubKind
